@@ -1,3 +1,3 @@
 # Mini_Project_JTAG
 ## TEAM MEMBERS
-- Garrett Baxter
+-  Garrett Baxter
