@@ -1,6 +1,7 @@
 #include "main.h"
 #include "stm32f0xx_hal.h"
 #include <assert.h>
+#include "hal_gpio.h"
 
 void SystemClock_Config(void);
 
@@ -31,6 +32,7 @@ int main(void)
   while (1)
   {
     HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_6);
+    HAL_GPIO_TogglePin(GPIOC, PIN_GREEN);
 
     HAL_Delay(400);
   }

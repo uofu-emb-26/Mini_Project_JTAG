@@ -22,6 +22,10 @@ include(gcc-arm-none-eabi)
 
 # Core project settings
 project(${CMAKE_PROJECT_NAME})
+add_compile_definitions(
+    STM32F072xB
+    USE_HAL_DRIVER
+)
 message("Build type: " ${CMAKE_BUILD_TYPE})
 
 
@@ -33,7 +37,7 @@ add_subdirectory(Drivers)
 
 include(flash_stm32)
 
-# Add labs subprojects
+add_subdirectory(ProjectHAL)
 add_subdirectory(lab1)
 
 # Remove wrong libob.a library dependency when using cpp files
