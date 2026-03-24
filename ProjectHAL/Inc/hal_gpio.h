@@ -14,6 +14,11 @@
 
 #endif
 
-uint16_t        GetPin(uint16_t pin_bits);
-void            InitGPIO(GPIO_TypeDef  *GPIOx, GPIO_InitTypeDef *GPIO_Init);
-void            InitLEDs(void);
+uint16_t    GetPin(uint16_t pin_bits);
+void        InitGPIO(GPIO_TypeDef  *GPIOx, GPIO_InitTypeDef *GPIO_Init);
+void        InitLEDs(void);
+void        InitUSART(void);
+void        RunUSART(uint16_t *key_count, char *input);
+void        My_HAL_USART_Init(void);
+void        My_HAL_USART_Print_Char(char input);
+void        My_HAL_USART_Print_String(const char *input);
