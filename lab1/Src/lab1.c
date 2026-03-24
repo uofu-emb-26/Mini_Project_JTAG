@@ -14,27 +14,20 @@ int main(void)
   HAL_Init(); // Reset of all peripherals, init the Flash and Systick
 
   SystemClock_Config(); //Configure the system clock
-  /* This example uses HAL library calls to control
-  the GPIOC peripheral. You’ll be redoing this code
-  with hardware register access. */
+
   assert((RCC->CFGR & RCC_CFGR_SWS) == RCC_CFGR_SWS_HSI); //hsi on
 
   HAL_RCC_GPIOC_CLK_Enable();
 
+  InitLEDs();
 
-  GPIO_InitTypeDef init6Str = {GPIO_PIN_6,
-                              GPIO_MODE_OUTPUT_PP,
-                              GPIO_SPEED_FREQ_LOW,
-                              GPIO_NOPULL};
-                              
-  HAL_GPIO_Init(GPIOC, &init6Str);
+  HAL_GPIO_WritePin(GPIOC, PIN_RED, 1);
 
   while (1)
   {
-    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_6);
-    HAL_GPIO_TogglePin(GPIOC, PIN_GREEN);
-
     HAL_Delay(400);
+    HAL_GPIO_TogglePin(GPIOC, PIN_RED);
+    HAL_GPIO_TogglePin(GPIOC, PIN_GREEN);
   }
 }
 

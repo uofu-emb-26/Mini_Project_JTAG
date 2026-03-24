@@ -45,16 +45,6 @@ uint8_t ms200 = 0;
   */
 void SysTick_Handler(void)
 {
-  if (ms200 == 200)
-  {
-    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_7);
-    ms200 = 0;
-  }
-  else 
-  {
-    ms200++;
-  }
-  
   HAL_IncTick();
 }
 
