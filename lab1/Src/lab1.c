@@ -19,17 +19,102 @@ int main(void)
 
   HAL_RCC_GPIOC_CLK_Enable();
 
-  InitLEDs();
+  // see page 2 of project proposal
+  // IC             Controller
+  // PC0  -- TCK --> PA14
+  // PC1  -- TMS --> PA13
+  // PC2  -- TDI --> PA15
+  // PC3 <-- TDO -- PB3
 
-  HAL_GPIO_WritePin(GPIOC, PIN_RED, 1);
+  GPIO_InitTypeDef initTCK = {GPIO_PIN_0,
+                              GPIO_MODE_OUTPUT_PP,
+                              GPIO_SPEED_FREQ_LOW,
+                              GPIO_PULLUP};
+
+  GPIO_InitTypeDef initTMS = {GPIO_PIN_1,
+                              GPIO_MODE_OUTPUT_PP,
+                              GPIO_SPEED_FREQ_LOW,
+                              GPIO_PULLUP};
+
+  GPIO_InitTypeDef initTDI = {GPIO_PIN_2,
+                              GPIO_MODE_OUTPUT_PP,
+                              GPIO_SPEED_FREQ_LOW,
+                              GPIO_PULLUP};
+
+  GPIO_InitTypeDef initTDO = {GPIO_PIN_3,
+                              GPIO_MODE_INPUT,
+                              GPIO_SPEED_FREQ_LOW,
+                              GPIO_NOPULL};
+                              
+  HAL_GPIO_Init(GPIOC, &initTCK);
+  HAL_GPIO_Init(GPIOC, &initTMS);
+  HAL_GPIO_Init(GPIOC, &initTDI);
+  HAL_GPIO_Init(GPIOC, &initTDO);
+
+  uint8_t storeBit;
 
   while (1)
   {
-    HAL_Delay(400);
-    HAL_GPIO_TogglePin(GPIOC, PIN_RED);
-    HAL_GPIO_TogglePin(GPIOC, PIN_GREEN);
+    storeBit = shiftBit(0, 1);
   }
 }
+
+void tckClockSetup()
+{
+  // Enable TIM2 clock in RCC
+  RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
+
+  // Set Prescaler and Auto-Reload
+  TIM2->PSC = 0;
+  TIM2->ARR = 7;
+  //1 Mhz
+
+  // Enable Update Interrupt
+  TIM2->DIER |= TIM_DIER_UIE;
+
+  // Enable TIM2
+  TIM2->CR1 |= TIM_CR1_CEN;
+
+  // Enable TIM2 interrupt in NVIC
+  NVIC_EnableIRQ(TIM2_IRQn);
+}
+
+void TIM2_IRQHandler(void) {
+    if (TIM2->SR & TIM_SR_UIF) { // Check update interrupt flag
+        TIM2->SR &= ~TIM_SR_UIF; // Clear pending flag
+
+        HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_0);
+    }
+}
+
+uint8_t shiftBit(uint8_t tms, uint8_t tdi)
+{
+  // assumption: called on rising edge of timer.
+  // TMS is GPIO_PIN_1
+  // TDI is GPIO_PIN_2
+  // TDO is GPIO_PIN_3
+
+  jtagDelay()
+
+  HAL_GPIO_WritePin(GPIO_PIN_1, tms);
+  HAL_GPIO_WritePin(GPIO_PIN_1, tdi);
+
+  jtagDelay()
+
+  uint16_t tdoBitValue;
+
+  HAL_GPIO_ReadPin(GPIO_PIN_3, tdoBitValue);
+
+  return tdoBitValue;
+}
+
+void jtagDelay()
+{
+  for(uint8_t i = 0; i < 21; i++)
+  {
+  }
+}
+
 
 /**
   * @brief System Clock Configuration
