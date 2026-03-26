@@ -2,175 +2,117 @@
 #include "stm32f0xx_hal.h"
 #include <assert.h>
 
-
 void SystemClock_Config(void);
 
-void jtagDelay(void)
-{
-  for(uint8_t i = 0; i < 21; i++)
-  {
-  }
+// Define Port C
+#define TCK_HIGH()  (GPIOC->BSRR = (1U << 0))
+#define TCK_LOW()   (GPIOC->BSRR = (1U << (0 + 16)))
+
+#define TMS_HIGH()  (GPIOC->BSRR = (1U << 1))
+#define TMS_LOW()   (GPIOC->BSRR = (1U << (1 + 16)))
+#define TMS_WRITE(b) do { if(b) TMS_HIGH(); else TMS_LOW(); } while(0)
+
+#define TDI_HIGH()  (GPIOC->BSRR = (1U << 2))
+#define TDI_LOW()   (GPIOC->BSRR = (1U << (2 + 16)))
+#define TDI_WRITE(b) do { if(b) TDI_HIGH(); else TDI_LOW(); } while(0)
+
+#define TDO_READ()  ((GPIOC->IDR & (1U << 3)) != 0)
+
+void JTAG_GPIO_Init(void){
+    // AHB clock for GPIOC
+    RCC->AHBENR |= RCC_AHBENR_GPIOCEN;
+
+    // Clear PC0 to PC4 bits
+    GPIOC->MODER &= ~((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)));
+    
+    // Set PC0(TCK), PC1(TMS), PC2(TDI), PC4(nRST) as General Output (01)
+    // PC3(TDO) set to input (00)
+    GPIOC->MODER |= ((1U << (0 * 2)) | (1U << (1 * 2)) | (1U << (2 * 2)) | (1U << (4 * 2)));
+
+    // Set PC0, PC1, PC2 push pull (0)
+    // Set PC4 (nRST) open drain 
+    GPIOC->OTYPER &= ~((1U << 0) | (1U << 1) | (1U << 2)); 
+    GPIOC->OTYPER |= (1U << 4);
+
+    // Set OSPEEDR
+    // PC0, PC1, PC2 set to high speed (11)
+    GPIOC->OSPEEDR |= ((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)));
+
+    // Set PUPDR
+    GPIOC->PUPDR &= ~((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)));
+    // PC3(TDO) and PC4(nRST) pull up (01)
+    GPIOC->PUPDR |= ((1U << (3 * 2)) | (1U << (4 * 2)));
+
+    // init state (TMS=1, TCK=0, TDI=0, nRST=1 reset)
+    GPIOC->BSRR = (1U << 1) | (1U << 4);               // Set
+    GPIOC->BSRR = (1U << (0 + 16)) | (1U << (2 + 16)); // Reset
 }
 
-
-
-uint8_t shiftBit(uint8_t tms, uint8_t tdi)
-{
-  // assumption: called on rising edge of timer.
-  // TMS is GPIO_PIN_1
-  // TDI is GPIO_PIN_2
-  // TDO is GPIO_PIN_3
-
-  jtagDelay();
-
-  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_1, tms ? GPIO_PIN_SET : GPIO_PIN_RESET);
-  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_2, tdi ? GPIO_PIN_SET : GPIO_PIN_RESET);
-
-  jtagDelay();
-
-  uint16_t tdoBitValue = 0;
-
-  return (tdoBitValue == GPIO_PIN_SET) ? 1 : 0;
+void JTAG_Delay(void) {
+    // 20 iterations is a safe starting point for a ~1MHz JTAG clock.
+    for(volatile uint32_t i = 0; i < 20; i++) {
+        __NOP(); 
+    }
 }
 
-void TIM2_1MHz_Init(void)
-{
-    // Enable clock for TIM2
-    RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
+/*
+ * Shifts a single bit out to TDI/TMS and reads a bit from TDO.
+ * Strictly enforces IEEE 1149.1 Setup and Hold timing requirements.
+ */
+uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit){
+    uint8_t tdo_bit;
 
-    // Prescaler = 0 → 8 MHz
-    TIM2->PSC = 0;
+    // FALLING EDGE & SETUP PHASE
+    TCK_LOW();                   // Drive clock low
+    TMS_WRITE(tms_bit);          // Set Mode Select bit
+    TDI_WRITE(tdi_bit);          // Set Data In bit
+    
+    // SETUP TIME (T_setup): 
+    // The data on TDI and TMS must be perfectly stable BEFORE the clock rises.
+    JTAG_Delay();                
 
-    // Auto-reload = 3
-    TIM2->ARR = 10;
+    // 2. RISING EDGE & HOLD PHASE
+    TCK_HIGH();                  // Drive clock high. Target samples TDI/TMS NOW.
+    
+    // HOLD TIME (T_hold): 
+    // Hold TDI/TMS states stable just after the rising edge.
+    // This delay also gives the target enough time to stabilize its TDO output.
+    JTAG_Delay();                
 
-    // Toggle mode on CH1
-    TIM2->CCMR1 &= ~(7 << 4);
-    TIM2->CCMR1 |= (3 << 4); // Toggle mode
+    // SAMPLE
+    // Read the target's output while the clock is safely high.
+    tdo_bit = TDO_READ();        
+    
+    // Return the clock to the low/idle state to complete the cycle.
+    TCK_LOW();                   
 
-    // Enable output compare
-    TIM2->CCER |= TIM_CCER_CC1E;
-
-    // Set compare value
-    TIM2->CCR1 = 0;
-
-    // Enable timer
-    TIM2->CR1 |= TIM_CR1_CEN;
+    return tdo_bit;
 }
 
 /**
   * @brief  The application entry point.
   * @retval int
   */
-int main(void)
-{
-  HAL_Init(); // Reset of all peripherals, init the Flash and Systick
-
-  SystemClock_Config(); //Configure the system clock
-
-
-
-  HAL_RCC_GPIOC_CLK_Enable();
-
-  // see page 2 of project proposal
-  // IC             Controller
-  // PC0  -- TCK --> PA14
-  // PC1  -- TMS --> PA13
-  // PC2  -- TDI --> PA15
-  // PC3 <-- TDO -- PB3
-
-  GPIO_InitTypeDef initTCK = {GPIO_PIN_0,
-                              GPIO_MODE_OUTPUT_PP,
-                              GPIO_SPEED_FREQ_LOW,
-                              GPIO_PULLUP};
-
-  GPIO_InitTypeDef initTMS = {GPIO_PIN_1,
-                              GPIO_MODE_OUTPUT_PP,
-                              GPIO_SPEED_FREQ_LOW,
-                              GPIO_PULLUP};
-
-  GPIO_InitTypeDef initTDI = {GPIO_PIN_2,
-                              GPIO_MODE_OUTPUT_PP,
-                              GPIO_SPEED_FREQ_LOW,
-                              GPIO_PULLUP};
-
-  GPIO_InitTypeDef initTDO = {GPIO_PIN_3,
-                              GPIO_MODE_INPUT,
-                              GPIO_SPEED_FREQ_LOW,
-                              GPIO_NOPULL};
-
-GPIO_InitTypeDef GPIO_InitStruct = {GPIO_PIN_0,
-                              GPIO_MODE_AF_PP,
-                              GPIO_SPEED_FREQ_HIGH,
-                              GPIO_NOPULL,
-                              GPIO_AF2_TIM2};
-
-
-  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
-                              
-  HAL_GPIO_Init(GPIOC, &initTCK);
-  HAL_GPIO_Init(GPIOC, &initTMS);
-  HAL_GPIO_Init(GPIOC, &initTDI);
-  HAL_GPIO_Init(GPIOC, &initTDO);
-
-  TIM2_1MHz_Init();
-
-
+int main(void){
+  
+  HAL_Init();
+  SystemClock_Config();
+  
+  JTAG_GPIO_Init();
 
   while (1)
   {
-
-
-    //HAL_GPIO_WritePin(GPIOC, GPIO_PIN_0, GPIO_PIN_SET);
-         shiftBit(0, 0);
-         shiftBit(0, 1);
-         shiftBit(1, 0);
-           shiftBit(1, 1);
-    }
+    // Send TMS=1, TDI=0
+    JTAG_Shift_Bit(1, 0);
+        
+    // Send TMS=0, TDI=1
+    JTAG_Shift_Bit(0, 1);
+        
+    // Add a tiny delay between pairs to make it easy to spot 
+    // the start of a new cycle on the logic analyzer
+    for(volatile int i=0; i<100; i++) __NOP();
+  }
 }
-  
-
-
-
-
-
-// void tckClockSetup()
-// {
-//   // Enable TIM2 clock in RCC
-//   RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
-
-//   // Set Prescaler and Auto-Reload
-//   TIM2->PSC = 0;
-//   TIM2->ARR = 3;
-//   //1 Mhz
-
-//  // Toggle mode on CH1
-//     TIM2->CCMR1 &= ~(7 << 4);
-//     TIM2->CCMR1 |= (3 << 4); // Toggle mode
-
-//     // Enable output compare
-//     TIM2->CCER |= TIM_CCER_CC1E;
-
-//     // Set compare value
-//     TIM2->CCR1 = 0;
-
-//     // Enable timer
-//     TIM2->CR1 |= TIM_CR1_CEN;
-//   NVIC_EnableIRQ(TIM2_IRQn);
-// }
-
-
-// void TIM2_IRQHandler(void) {
-//     if (TIM2->SR & TIM_SR_UIF) { // Check update interrupt flag
-//         TIM2->SR &= ~TIM_SR_UIF; // Clear pending flag
-
-//         HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_0);
-//     }
-// }
-
-
-
-
 
 
 /**
