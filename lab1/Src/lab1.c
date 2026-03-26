@@ -1,9 +1,62 @@
 #include "main.h"
 #include "stm32f0xx_hal.h"
 #include <assert.h>
-#include "hal_gpio.h"
+
 
 void SystemClock_Config(void);
+
+void jtagDelay(void)
+{
+  for(uint8_t i = 0; i < 21; i++)
+  {
+  }
+}
+
+
+
+uint8_t shiftBit(uint8_t tms, uint8_t tdi)
+{
+  // assumption: called on rising edge of timer.
+  // TMS is GPIO_PIN_1
+  // TDI is GPIO_PIN_2
+  // TDO is GPIO_PIN_3
+
+  jtagDelay();
+
+  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_1, tms ? GPIO_PIN_SET : GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_2, tdi ? GPIO_PIN_SET : GPIO_PIN_RESET);
+
+  jtagDelay();
+
+  uint16_t tdoBitValue = 0;
+
+  return (tdoBitValue == GPIO_PIN_SET) ? 1 : 0;
+}
+
+void TIM2_1MHz_Init(void)
+{
+    // Enable clock for TIM2
+    RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
+
+    // Prescaler = 0 → 8 MHz
+    TIM2->PSC = 0;
+
+    // Auto-reload = 3
+    TIM2->ARR = 10;
+
+    // Toggle mode on CH1
+    TIM2->CCMR1 &= ~(7 << 4);
+    TIM2->CCMR1 |= (3 << 4); // Toggle mode
+
+    // Enable output compare
+    TIM2->CCER |= TIM_CCER_CC1E;
+
+    // Set compare value
+    TIM2->CCR1 = 0;
+
+    // Enable timer
+    TIM2->CR1 |= TIM_CR1_CEN;
+}
 
 /**
   * @brief  The application entry point.
@@ -15,7 +68,7 @@ int main(void)
 
   SystemClock_Config(); //Configure the system clock
 
-  assert((RCC->CFGR & RCC_CFGR_SWS) == RCC_CFGR_SWS_HSI); //hsi on
+
 
   HAL_RCC_GPIOC_CLK_Enable();
 
@@ -45,75 +98,79 @@ int main(void)
                               GPIO_MODE_INPUT,
                               GPIO_SPEED_FREQ_LOW,
                               GPIO_NOPULL};
+
+GPIO_InitTypeDef GPIO_InitStruct = {GPIO_PIN_0,
+                              GPIO_MODE_AF_PP,
+                              GPIO_SPEED_FREQ_HIGH,
+                              GPIO_NOPULL,
+                              GPIO_AF2_TIM2};
+
+
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
                               
   HAL_GPIO_Init(GPIOC, &initTCK);
   HAL_GPIO_Init(GPIOC, &initTMS);
   HAL_GPIO_Init(GPIOC, &initTDI);
   HAL_GPIO_Init(GPIOC, &initTDO);
 
-  uint8_t storeBit;
+  TIM2_1MHz_Init();
+
+
 
   while (1)
   {
-    storeBit = shiftBit(0, 1);
-  }
-}
 
-void tckClockSetup()
-{
-  // Enable TIM2 clock in RCC
-  RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
 
-  // Set Prescaler and Auto-Reload
-  TIM2->PSC = 0;
-  TIM2->ARR = 7;
-  //1 Mhz
-
-  // Enable Update Interrupt
-  TIM2->DIER |= TIM_DIER_UIE;
-
-  // Enable TIM2
-  TIM2->CR1 |= TIM_CR1_CEN;
-
-  // Enable TIM2 interrupt in NVIC
-  NVIC_EnableIRQ(TIM2_IRQn);
-}
-
-void TIM2_IRQHandler(void) {
-    if (TIM2->SR & TIM_SR_UIF) { // Check update interrupt flag
-        TIM2->SR &= ~TIM_SR_UIF; // Clear pending flag
-
-        HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_0);
+    //HAL_GPIO_WritePin(GPIOC, GPIO_PIN_0, GPIO_PIN_SET);
+         shiftBit(0, 0);
+         shiftBit(0, 1);
+         shiftBit(1, 0);
+           shiftBit(1, 1);
     }
 }
+  
 
-uint8_t shiftBit(uint8_t tms, uint8_t tdi)
-{
-  // assumption: called on rising edge of timer.
-  // TMS is GPIO_PIN_1
-  // TDI is GPIO_PIN_2
-  // TDO is GPIO_PIN_3
 
-  jtagDelay()
 
-  HAL_GPIO_WritePin(GPIO_PIN_1, tms);
-  HAL_GPIO_WritePin(GPIO_PIN_1, tdi);
 
-  jtagDelay()
 
-  uint16_t tdoBitValue;
+// void tckClockSetup()
+// {
+//   // Enable TIM2 clock in RCC
+//   RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
 
-  HAL_GPIO_ReadPin(GPIO_PIN_3, tdoBitValue);
+//   // Set Prescaler and Auto-Reload
+//   TIM2->PSC = 0;
+//   TIM2->ARR = 3;
+//   //1 Mhz
 
-  return tdoBitValue;
-}
+//  // Toggle mode on CH1
+//     TIM2->CCMR1 &= ~(7 << 4);
+//     TIM2->CCMR1 |= (3 << 4); // Toggle mode
 
-void jtagDelay()
-{
-  for(uint8_t i = 0; i < 21; i++)
-  {
-  }
-}
+//     // Enable output compare
+//     TIM2->CCER |= TIM_CCER_CC1E;
+
+//     // Set compare value
+//     TIM2->CCR1 = 0;
+
+//     // Enable timer
+//     TIM2->CR1 |= TIM_CR1_CEN;
+//   NVIC_EnableIRQ(TIM2_IRQn);
+// }
+
+
+// void TIM2_IRQHandler(void) {
+//     if (TIM2->SR & TIM_SR_UIF) { // Check update interrupt flag
+//         TIM2->SR &= ~TIM_SR_UIF; // Clear pending flag
+
+//         HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_0);
+//     }
+// }
+
+
+
+
 
 
 /**
