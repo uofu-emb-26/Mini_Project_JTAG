@@ -1,10 +1,7 @@
 #include "main.h"
 #include "stm32f0xx_hal.h"
-#include <assert.h>
 
-void SystemClock_Config(void);
-
-// Define Port C
+// PC0: TCK, PC1: TMS, PC2: TDI, PC3: TDO, PC4: nRST
 #define TCK_HIGH()  (GPIOC->BSRR = (1U << 0))
 #define TCK_LOW()   (GPIOC->BSRR = (1U << (0 + 16)))
 
@@ -18,76 +15,11 @@ void SystemClock_Config(void);
 
 #define TDO_READ()  ((GPIOC->IDR & (1U << 3)) != 0)
 
-void JTAG_GPIO_Init(void){
-    // AHB clock for GPIOC
-    RCC->AHBENR |= RCC_AHBENR_GPIOCEN;
-
-    // Clear PC0 to PC4 bits
-    GPIOC->MODER &= ~((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)));
-    
-    // Set PC0(TCK), PC1(TMS), PC2(TDI), PC4(nRST) as General Output (01)
-    // PC3(TDO) set to input (00)
-    GPIOC->MODER |= ((1U << (0 * 2)) | (1U << (1 * 2)) | (1U << (2 * 2)) | (1U << (4 * 2)));
-
-    // Set PC0, PC1, PC2 push pull (0)
-    // Set PC4 (nRST) open drain 
-    GPIOC->OTYPER &= ~((1U << 0) | (1U << 1) | (1U << 2)); 
-    GPIOC->OTYPER |= (1U << 4);
-
-    // Set OSPEEDR
-    // PC0, PC1, PC2 set to high speed (11)
-    GPIOC->OSPEEDR |= ((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)));
-
-    // Set PUPDR
-    GPIOC->PUPDR &= ~((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)));
-    // PC3(TDO) and PC4(nRST) pull up (01)
-    GPIOC->PUPDR |= ((1U << (3 * 2)) | (1U << (4 * 2)));
-
-    // init state (TMS=1, TCK=0, TDI=0, nRST=1 reset)
-    GPIOC->BSRR = (1U << 1) | (1U << 4);               // Set
-    GPIOC->BSRR = (1U << (0 + 16)) | (1U << (2 + 16)); // Reset
-}
-
-void JTAG_Delay(void) {
-    // 20 iterations is a safe starting point for a ~1MHz JTAG clock.
-    for(volatile uint32_t i = 0; i < 20; i++) {
-        __NOP(); 
-    }
-}
-
-/*
- * Shifts a single bit out to TDI/TMS and reads a bit from TDO.
- * Strictly enforces IEEE 1149.1 Setup and Hold timing requirements.
- */
-uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit){
-    uint8_t tdo_bit;
-
-    // FALLING EDGE & SETUP PHASE
-    TCK_LOW();                   // Drive clock low
-    TMS_WRITE(tms_bit);          // Set Mode Select bit
-    TDI_WRITE(tdi_bit);          // Set Data In bit
-    
-    // SETUP TIME (T_setup): 
-    // The data on TDI and TMS must be perfectly stable BEFORE the clock rises.
-    JTAG_Delay();                
-
-    // 2. RISING EDGE & HOLD PHASE
-    TCK_HIGH();                  // Drive clock high. Target samples TDI/TMS NOW.
-    
-    // HOLD TIME (T_hold): 
-    // Hold TDI/TMS states stable just after the rising edge.
-    // This delay also gives the target enough time to stabilize its TDO output.
-    JTAG_Delay();                
-
-    // SAMPLE
-    // Read the target's output while the clock is safely high.
-    tdo_bit = TDO_READ();        
-    
-    // Return the clock to the low/idle state to complete the cycle.
-    TCK_LOW();                   
-
-    return tdo_bit;
-}
+// Function Declaration
+void SystemClock_Config(void);
+void JTAG_GPIO_Init(void);
+void JTAG_Delay(void);
+uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
 
 /**
   * @brief  The application entry point.
@@ -97,21 +29,88 @@ int main(void){
   
   HAL_Init();
   SystemClock_Config();
-  
+
   JTAG_GPIO_Init();
 
   while (1)
   {
-    // Send TMS=1, TDI=0
+    // TMS=1, TDI=0
     JTAG_Shift_Bit(1, 0);
-        
-    // Send TMS=0, TDI=1
+
+    // TMS=0, TDI=1
     JTAG_Shift_Bit(0, 1);
-        
-    // Add a tiny delay between pairs to make it easy to spot 
-    // the start of a new cycle on the logic analyzer
-    for(volatile int i=0; i<100; i++) __NOP();
+
+    for(volatile uint32_t i = 0; i < 500; i++) {
+        __NOP();
+    }
   }
+}
+
+// JTAG Delay Function, 20 is enough for 1MHz
+void JTAG_Delay(void){
+    for(volatile uint32_t i = 0; i < 20; i++) {
+        __NOP(); 
+    }
+}
+
+// JTAG GPIO Init
+void JTAG_GPIO_Init(void) {
+    // Enable RCC Clock for GPIOC
+    RCC->AHBENR |= RCC_AHBENR_GPIOCEN;
+
+    // Clear PC0 - PC4 bits
+    GPIOC->MODER &= ~((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)));
+    
+    // PC0(TCK), PC1(TMS), PC2(TDI), PC4(nRST) Set to General Output (01)
+    // PC3(TDO) Set to Input (00)
+    GPIOC->MODER |= ((1U << (0 * 2)) | (1U << (1 * 2)) | (1U << (2 * 2)) | (1U << (4 * 2)));
+
+    // OTYPER
+    // PC0, PC1, PC2 Push-Pull (Reset state)
+    // PC4 (nRST) Open-drain (Protect board)
+    GPIOC->OTYPER &= ~((1U << 0) | (1U << 1) | (1U << 2)); 
+    GPIOC->OTYPER |= (1U << 4);
+
+    // OSPEEDR
+    // PC0, PC1, PC2 Set to High-speed (11)
+    GPIOC->OSPEEDR |= ((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)));
+
+    // PUPDR
+    GPIOC->PUPDR &= ~((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)));
+    // PC3(TDO) and PC4(nRST) Set to pull-up (01)
+    GPIOC->PUPDR |= ((1U << (3 * 2)) | (1U << (4 * 2)));
+
+    // Init state：TMS=1, TCK=0, TDI=0, nRST=1
+    GPIOC->BSRR = (1U << 1) | (1U << 4);               // Set
+    GPIOC->BSRR = (1U << (0 + 16)) | (1U << (2 + 16)); // Reset
+}
+
+// JTAG Shift Function
+uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit) {
+    uint8_t tdo_bit;
+
+    // Setup Phase
+    // Master change data in TMS and TDI at TCK low
+    TCK_LOW();                   
+    TMS_WRITE(tms_bit);          
+    TDI_WRITE(tdi_bit);          
+    
+    // T_setup
+    JTAG_Delay();                
+
+    // Hold Phase
+    // TCK stay High to sample TMS and TDI
+    TCK_HIGH();                  
+    
+    // Hold the state, wait for TDO stable (T_hold)
+    JTAG_Delay();                
+
+    // Read TDO at TCK high
+    tdo_bit = TDO_READ();        
+    
+    TCK_LOW();                   
+
+    return tdo_bit;
 }
 
 
