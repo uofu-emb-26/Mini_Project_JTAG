@@ -5,12 +5,12 @@
 #define TCK_HIGH()  (GPIOC->BSRR = (1U << 0))
 #define TCK_LOW()   (GPIOC->BSRR = (1U << (0 + 16)))
 
-#define TMS_HIGH()  (GPIOC->BSRR = (1U << 1))
-#define TMS_LOW()   (GPIOC->BSRR = (1U << (1 + 16)))
+#define TMS_HIGH()  (GPIOC->BSRR = (1U << 5))
+#define TMS_LOW()   (GPIOC->BSRR = (1U << (5 + 16)))
 #define TMS_WRITE(b) do { if(b) TMS_HIGH(); else TMS_LOW(); } while(0)
 
-#define TDI_HIGH()  (GPIOC->BSRR = (1U << 2))
-#define TDI_LOW()   (GPIOC->BSRR = (1U << (2 + 16)))
+#define TDI_HIGH()  (GPIOC->BSRR = (1U << 6))
+#define TDI_LOW()   (GPIOC->BSRR = (1U << (6 + 16)))
 #define TDI_WRITE(b) do { if(b) TDI_HIGH(); else TDI_LOW(); } while(0)
 
 #define TDO_READ()  ((GPIOC->IDR & (1U << 3)) != 0)
@@ -58,31 +58,33 @@ void JTAG_GPIO_Init(void) {
     // Enable RCC Clock for GPIOC
     RCC->AHBENR |= RCC_AHBENR_GPIOCEN;
 
-    // Clear PC0 - PC4 bits
-    GPIOC->MODER &= ~((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)));
+    // Clear MODER bits for PC0, PC3, PC4, PC5, and PC6
+    GPIOC->MODER &= ~((3U << (0 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2)));
     
-    // PC0(TCK), PC1(TMS), PC2(TDI), PC4(nRST) Set to General Output (01)
-    // PC3(TDO) Set to Input (00)
-    GPIOC->MODER |= ((1U << (0 * 2)) | (1U << (1 * 2)) | (1U << (2 * 2)) | (1U << (4 * 2)));
+    // PC0(TCK), PC5(TMS), PC6(TDI), PC4(nRST) Set to General Output (01)
+    // PC3(TDO) remains Input (00)
+    GPIOC->MODER |= ((1U << (0 * 2)) | (1U << (5 * 2)) | (1U << (6 * 2)) | (1U << (4 * 2)));
 
     // OTYPER
-    // PC0, PC1, PC2 Push-Pull (Reset state)
+    // PC0, PC5, PC6 Push-Pull (Reset state)
     // PC4 (nRST) Open-drain (Protect board)
-    GPIOC->OTYPER &= ~((1U << 0) | (1U << 1) | (1U << 2)); 
+    GPIOC->OTYPER &= ~((1U << 0) | (1U << 5) | (1U << 6)); 
     GPIOC->OTYPER |= (1U << 4);
 
     // OSPEEDR
-    // PC0, PC1, PC2 Set to High-speed (11)
-    GPIOC->OSPEEDR |= ((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)));
+    // PC0, PC5, PC6 Set to High-speed (11)
+    GPIOC->OSPEEDR |= ((3U << (0 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2)));
 
     // PUPDR
-    GPIOC->PUPDR &= ~((3U << (0 * 2)) | (3U << (1 * 2)) | (3U << (2 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)));
+    // Clear pull-up/down resistors for the pins we are using
+    GPIOC->PUPDR &= ~((3U << (0 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2)));
     // PC3(TDO) and PC4(nRST) Set to pull-up (01)
     GPIOC->PUPDR |= ((1U << (3 * 2)) | (1U << (4 * 2)));
 
-    // Init state：TMS=1, TCK=0, TDI=0, nRST=1
-    GPIOC->BSRR = (1U << 1) | (1U << 4);               // Set
-    GPIOC->BSRR = (1U << (0 + 16)) | (1U << (2 + 16)); // Reset
+    // Init state: TMS=1, TCK=0, TDI=0, nRST=1
+    // Note: TMS is now bit 5, TDI is now bit 6
+    GPIOC->BSRR = (1U << 5) | (1U << 4);               // Set PC5(TMS) and PC4(nRST) High
+    GPIOC->BSRR = (1U << (0 + 16)) | (1U << (6 + 16)); // Reset PC0(TCK) and PC6(TDI) Low
 }
 
 // JTAG Shift Function
