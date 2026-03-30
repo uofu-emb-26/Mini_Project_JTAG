@@ -182,8 +182,9 @@ void InitLEDs() {
 Initializes UART connection.
 
 Wiring:
-PC4 TX (Yellow RX wire)
-PC5 RX (Orange TX wire)
+PC4 TX  (Yellow RX wire)
+PC5 RX  (Orange TX wire)
+GND GND (Black GND wire)
 */
 void InitUSART() {
     
@@ -212,6 +213,65 @@ void InitUSART() {
     USART3->CR1 |= (0b1 << 3); // Transmitter enable
     USART3->CR1 |= (0b1 << 2); // Receiver enable
     USART3->CR1 |= 0b1; // USART enable, p747
+}
+
+void TickUSART(uint16_t *key_count, char *input) {
+    if ((USART3->ISR & USART_ISR_RXNE) != 0) {
+        // read the data from register and store it
+        input[*key_count] = USART3->RDR;
+        (*key_count)++;
+
+        if ((*key_count) == 2) {
+            // Check first char for color
+            uint16_t pin;
+
+            switch (input[0]) {
+                case ('R'):
+                case ('r'):
+                    pin = PIN_RED;
+                    break;
+                case ('B'):
+                case ('b'):
+                    pin = PIN_BLUE;
+                    break;
+                case ('O'):
+                case ('o'):
+                    pin = PIN_ORANGE;
+                    break;
+                case ('G'):
+                case ('g'):
+                    pin = PIN_GREEN;
+                    break;
+                default:
+                    pin = 0;
+                    My_HAL_USART_Print_String("Invalid pin");
+                    break;
+            }
+
+            // Check second char for setting
+            if (pin != 0) {
+                switch (input[1]) {
+                case ('0'):
+                HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_RESET);
+                    break;
+                case ('1'):
+                HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_SET);
+                    break;
+                case ('2'):
+                    HAL_GPIO_TogglePin(GPIOC, pin);
+                    break;
+                default:
+                My_HAL_USART_Print_String("Invalid setting");
+                    break;
+                }
+            }
+            My_HAL_USART_Print_Char(input[0]);
+            My_HAL_USART_Print_Char(input[1]);
+            My_HAL_USART_Print_String("\r\n");
+            (*key_count) = 0;
+        }
+        else if ((*key_count) > 2) (*key_count) = 0;
+    }
 }
 
 void RunUSART(uint16_t *key_count, char *input) {

@@ -25,16 +25,15 @@ int main(void)
 
   //HAL_GPIO_WritePin(GPIOC, PIN_RED, 1);
 
-  uint16_t key_count = 0;
-  char input[2];
+  // uint16_t key_count = 0;
+  // char input[2];
 
   while (1)
   {
-    RunUSART(&key_count, input);
-    /*
+    //RunUSART(&key_count, input);
     HAL_Delay(400);
     HAL_GPIO_TogglePin(GPIOC, PIN_RED);
-    HAL_GPIO_TogglePin(GPIOC, PIN_GREEN);*/
+    HAL_GPIO_TogglePin(GPIOC, PIN_GREEN);
 
   }
 }
