@@ -202,8 +202,8 @@ void InitUSART() {
         GPIO_AF1_USART3
     };
       
-    InitGPIO(GPIOB, &initTX);
-    InitGPIO(GPIOB, &initRX);
+    InitGPIO(GPIOC, &initTX);
+    InitGPIO(GPIOC, &initRX);
 
     // Set Baud rate to 115200
     // BRR = f_clk / baud rate
