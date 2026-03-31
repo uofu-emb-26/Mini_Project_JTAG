@@ -212,7 +212,45 @@ void USART_Init() {
 
     USART3->CR1 |= (0b1 << 3); // Transmitter enable
     USART3->CR1 |= (0b1 << 2); // Receiver enable
-    USART3->CR1 |= 0b1; // USART enable, p747
+    USART3->CR1 |= (0b1 << 5); // RX interrupt enable (USART)
+    USART3->CR1 |= 0b1;        // USART enable, p747
+
+    NVIC_EnableIRQ(USART3_4_IRQn);
+    NVIC_SetPriority(USART3_4_IRQn, 1); // RX interrupt enable (NVIC)
+
+    USART_Prompt();
+}
+
+/*
+    Processes USART input, validates it, and executes a command if possible.
+*/
+void USART_Command(uint16_t *key_count, char *input) {
+
+    // If new character is received
+    if ((USART3->ISR & USART_ISR_RXNE) != 0) {
+
+        // Read character from register and store it
+        input[*key_count] = USART3->RDR;
+
+        USART_Print_Char(input[*key_count]);
+
+        // End of command
+        if (input[*key_count] == '\n') {
+            
+            // Validate and execute command (switch statement?)
+            // if not command: print invalid command
+            input[*key_count] = '\0';
+            USART_Print_String("\nInvalid command: ");
+            USART_Print_String(input);
+            *key_count = 0;
+            USART_Prompt();
+        }
+        else {
+
+            // Increment key count for this new character
+            (*key_count)++;
+        }
+    }
 }
 
 void USART_Tick(uint16_t *key_count, char *input) {
@@ -288,6 +326,13 @@ void USART_Print_String(const char *input)
     while (*input) {
         USART_Print_Char(*input++);
     }
+}
+
+/*
+    Prompts user for input.
+*/
+void USART_Prompt() {
+    USART_Print_String("\n>| ");
 }
 
 void jtagDelay(void)
