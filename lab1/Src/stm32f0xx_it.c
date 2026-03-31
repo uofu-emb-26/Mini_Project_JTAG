@@ -1,6 +1,7 @@
 #include "main.h"
 #include "stm32f0xx_hal.h"
 #include "stm32f0xx_it.h"
+#include "hal_gpio.h"
 
 /******************************************************************************/
 /*           Cortex-M0 Processor Interruption and Exception Handlers          */
@@ -40,12 +41,15 @@ void PendSV_Handler(void)
 }
 
 uint8_t ms200 = 0;
+uint16_t key_count = 0;
+char input[2];
 /**
   * @brief This function handles System tick timer.
   */
 void SysTick_Handler(void)
 {
   HAL_IncTick();
+  TickUSART(&key_count, input);
 }
 
 /******************************************************************************/

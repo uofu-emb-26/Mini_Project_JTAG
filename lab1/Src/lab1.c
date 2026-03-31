@@ -71,6 +71,7 @@ int main(void)
 
 
   HAL_RCC_GPIOC_CLK_Enable();
+  __HAL_RCC_USART3_CLK_ENABLE();
 
   // see page 2 of project proposal
   // IC             Controller

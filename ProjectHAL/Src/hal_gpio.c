@@ -177,3 +177,176 @@ void InitLEDs() {
     InitGPIO(GPIOC, &initOrange);
     InitGPIO(GPIOC, &initGreen);
 }
+
+/*
+Initializes UART connection.
+
+Wiring:
+PC4 TX  (Yellow RX wire)
+PC5 RX  (Orange TX wire)
+GND GND (Black GND wire)
+*/
+void InitUSART() {
+    
+    // Initialize pins
+    GPIO_InitTypeDef initTX = {GPIO_PIN_4,
+        GPIO_MODE_AF_PP,
+        GPIO_PULLUP,
+        GPIO_SPEED_FREQ_LOW,
+        GPIO_AF1_USART3
+    };
+    
+    GPIO_InitTypeDef initRX = {GPIO_PIN_5,
+        GPIO_MODE_AF_PP,
+        GPIO_PULLUP,
+        GPIO_SPEED_FREQ_LOW,
+        GPIO_AF1_USART3
+    };
+      
+    InitGPIO(GPIOC, &initTX);
+    InitGPIO(GPIOC, &initRX);
+
+    // Set Baud rate to 115200
+    // BRR = f_clk / baud rate
+    USART3->BRR = HAL_RCC_GetHCLKFreq() / 115200;
+
+    USART3->CR1 |= (0b1 << 3); // Transmitter enable
+    USART3->CR1 |= (0b1 << 2); // Receiver enable
+    USART3->CR1 |= 0b1; // USART enable, p747
+}
+
+void TickUSART(uint16_t *key_count, char *input) {
+    if ((USART3->ISR & USART_ISR_RXNE) != 0) {
+        // read the data from register and store it
+        input[*key_count] = USART3->RDR;
+        (*key_count)++;
+
+        if ((*key_count) == 2) {
+            // Check first char for color
+            uint16_t pin;
+
+            switch (input[0]) {
+                case ('R'):
+                case ('r'):
+                    pin = PIN_RED;
+                    break;
+                case ('B'):
+                case ('b'):
+                    pin = PIN_BLUE;
+                    break;
+                case ('O'):
+                case ('o'):
+                    pin = PIN_ORANGE;
+                    break;
+                case ('G'):
+                case ('g'):
+                    pin = PIN_GREEN;
+                    break;
+                default:
+                    pin = 0;
+                    My_HAL_USART_Print_String("Invalid pin");
+                    break;
+            }
+
+            // Check second char for setting
+            if (pin != 0) {
+                switch (input[1]) {
+                case ('0'):
+                HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_RESET);
+                    break;
+                case ('1'):
+                HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_SET);
+                    break;
+                case ('2'):
+                    HAL_GPIO_TogglePin(GPIOC, pin);
+                    break;
+                default:
+                My_HAL_USART_Print_String("Invalid setting");
+                    break;
+                }
+            }
+            My_HAL_USART_Print_Char(input[0]);
+            My_HAL_USART_Print_Char(input[1]);
+            My_HAL_USART_Print_String("\r\n");
+            (*key_count) = 0;
+        }
+        else if ((*key_count) > 2) (*key_count) = 0;
+    }
+}
+
+void RunUSART(uint16_t *key_count, char *input) {
+
+    // while (flag not set) do nothing
+    while ((USART3->ISR & USART_ISR_RXNE) == 0) { }
+
+    // read the data from register and store it
+    input[*key_count] = USART3->RDR;
+    (*key_count)++;
+
+    if ((*key_count) == 2) {
+      // Check first char for color
+      uint16_t pin;
+
+      switch (input[0]) {
+        case ('R'):
+        case ('r'):
+          pin = PIN_RED;
+          break;
+        case ('B'):
+        case ('b'):
+          pin = PIN_BLUE;
+          break;
+        case ('O'):
+        case ('o'):
+          pin = PIN_ORANGE;
+          break;
+        case ('G'):
+        case ('g'):
+          pin = PIN_GREEN;
+          break;
+        default:
+          pin = 0;
+          My_HAL_USART_Print_String("Invalid pin");
+          break;
+      }
+
+      // Check second char for setting
+      if (pin != 0) {
+        switch (input[1]) {
+          case ('0'):
+          HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_RESET);
+            break;
+          case ('1'):
+          HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_SET);
+            break;
+          case ('2'):
+            HAL_GPIO_TogglePin(GPIOC, pin);
+            break;
+          default:
+          My_HAL_USART_Print_String("Invalid setting");
+            break;
+        }
+      }
+      My_HAL_USART_Print_Char(input[0]);
+      My_HAL_USART_Print_Char(input[1]);
+      My_HAL_USART_Print_String("\r\n");
+      (*key_count) = 0;
+    }
+    else if ((*key_count) > 2) (*key_count) = 0;
+}
+
+void My_HAL_USART_Print_Char(char input)
+{
+    // Check USART flag indicating transmit register is empty
+    while ((USART3->ISR & USART_ISR_TXE) == 0) { }
+
+    // Write character into transmit data register
+    USART3->TDR = input;
+}
+
+void My_HAL_USART_Print_String(const char *input)
+{
+    while (*input) {
+        My_HAL_USART_Print_Char(*input++);
+    }
+}
