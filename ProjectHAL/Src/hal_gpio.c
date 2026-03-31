@@ -186,7 +186,7 @@ PC4 TX  (Yellow RX wire)
 PC5 RX  (Orange TX wire)
 GND GND (Black GND wire)
 */
-void InitUSART() {
+void USART_Init() {
     
     // Initialize pins
     GPIO_InitTypeDef initTX = {GPIO_PIN_4,
@@ -215,7 +215,7 @@ void InitUSART() {
     USART3->CR1 |= 0b1; // USART enable, p747
 }
 
-void TickUSART(uint16_t *key_count, char *input) {
+void USART_Tick(uint16_t *key_count, char *input) {
     if ((USART3->ISR & USART_ISR_RXNE) != 0) {
         // read the data from register and store it
         input[*key_count] = USART3->RDR;
@@ -244,7 +244,7 @@ void TickUSART(uint16_t *key_count, char *input) {
                     break;
                 default:
                     pin = 0;
-                    My_HAL_USART_Print_String("Invalid pin");
+                    USART_Print_String("Invalid pin");
                     break;
             }
 
@@ -252,90 +252,29 @@ void TickUSART(uint16_t *key_count, char *input) {
             if (pin != 0) {
                 switch (input[1]) {
                 case ('0'):
-                HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_RESET);
+                    HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_RESET);
                     break;
                 case ('1'):
-                HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_SET);
+                    HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_SET);
                     break;
                 case ('2'):
                     HAL_GPIO_TogglePin(GPIOC, pin);
                     break;
                 default:
-                My_HAL_USART_Print_String("Invalid setting");
+                USART_Print_String("Invalid setting");
                     break;
                 }
             }
-            My_HAL_USART_Print_Char(input[0]);
-            My_HAL_USART_Print_Char(input[1]);
-            My_HAL_USART_Print_String("\r\n");
+            USART_Print_Char(input[0]);
+            USART_Print_Char(input[1]);
+            USART_Print_String("\r\n");
             (*key_count) = 0;
         }
         else if ((*key_count) > 2) (*key_count) = 0;
     }
 }
 
-void RunUSART(uint16_t *key_count, char *input) {
-
-    // while (flag not set) do nothing
-    while ((USART3->ISR & USART_ISR_RXNE) == 0) { }
-
-    // read the data from register and store it
-    input[*key_count] = USART3->RDR;
-    (*key_count)++;
-
-    if ((*key_count) == 2) {
-      // Check first char for color
-      uint16_t pin;
-
-      switch (input[0]) {
-        case ('R'):
-        case ('r'):
-          pin = PIN_RED;
-          break;
-        case ('B'):
-        case ('b'):
-          pin = PIN_BLUE;
-          break;
-        case ('O'):
-        case ('o'):
-          pin = PIN_ORANGE;
-          break;
-        case ('G'):
-        case ('g'):
-          pin = PIN_GREEN;
-          break;
-        default:
-          pin = 0;
-          My_HAL_USART_Print_String("Invalid pin");
-          break;
-      }
-
-      // Check second char for setting
-      if (pin != 0) {
-        switch (input[1]) {
-          case ('0'):
-          HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_RESET);
-            break;
-          case ('1'):
-          HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_SET);
-            break;
-          case ('2'):
-            HAL_GPIO_TogglePin(GPIOC, pin);
-            break;
-          default:
-          My_HAL_USART_Print_String("Invalid setting");
-            break;
-        }
-      }
-      My_HAL_USART_Print_Char(input[0]);
-      My_HAL_USART_Print_Char(input[1]);
-      My_HAL_USART_Print_String("\r\n");
-      (*key_count) = 0;
-    }
-    else if ((*key_count) > 2) (*key_count) = 0;
-}
-
-void My_HAL_USART_Print_Char(char input)
+void USART_Print_Char(char input)
 {
     // Check USART flag indicating transmit register is empty
     while ((USART3->ISR & USART_ISR_TXE) == 0) { }
@@ -344,9 +283,9 @@ void My_HAL_USART_Print_Char(char input)
     USART3->TDR = input;
 }
 
-void My_HAL_USART_Print_String(const char *input)
+void USART_Print_String(const char *input)
 {
     while (*input) {
-        My_HAL_USART_Print_Char(*input++);
+        USART_Print_Char(*input++);
     }
 }

@@ -1,6 +1,7 @@
 #include "main.h"
 #include "stm32f0xx_hal.h"
 #include <assert.h>
+#include "hal_gpio.h"
 
 
 void SystemClock_Config(void);
@@ -68,8 +69,6 @@ int main(void)
 
   SystemClock_Config(); //Configure the system clock
 
-
-
   HAL_RCC_GPIOC_CLK_Enable();
   __HAL_RCC_USART3_CLK_ENABLE();
 
@@ -100,7 +99,7 @@ int main(void)
                               GPIO_SPEED_FREQ_LOW,
                               GPIO_NOPULL};
 
-GPIO_InitTypeDef GPIO_InitStruct = {GPIO_PIN_0,
+  GPIO_InitTypeDef GPIO_InitStruct = {GPIO_PIN_0,
                               GPIO_MODE_AF_PP,
                               GPIO_SPEED_FREQ_HIGH,
                               GPIO_NOPULL,
@@ -115,25 +114,18 @@ GPIO_InitTypeDef GPIO_InitStruct = {GPIO_PIN_0,
   HAL_GPIO_Init(GPIOC, &initTDO);
 
   TIM2_1MHz_Init();
-
-
+  USART_Init();
+  InitLEDs();
 
   while (1)
   {
-
-
     //HAL_GPIO_WritePin(GPIOC, GPIO_PIN_0, GPIO_PIN_SET);
-         shiftBit(0, 0);
-         shiftBit(0, 1);
-         shiftBit(1, 0);
-           shiftBit(1, 1);
-    }
+    shiftBit(0, 0);
+    shiftBit(0, 1);
+    shiftBit(1, 0);
+    shiftBit(1, 1);
+  }
 }
-  
-
-
-
-
 
 // void tckClockSetup()
 // {
@@ -160,7 +152,6 @@ GPIO_InitTypeDef GPIO_InitStruct = {GPIO_PIN_0,
 //   NVIC_EnableIRQ(TIM2_IRQn);
 // }
 
-
 // void TIM2_IRQHandler(void) {
 //     if (TIM2->SR & TIM_SR_UIF) { // Check update interrupt flag
 //         TIM2->SR &= ~TIM_SR_UIF; // Clear pending flag
@@ -168,11 +159,6 @@ GPIO_InitTypeDef GPIO_InitStruct = {GPIO_PIN_0,
 //         HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_0);
 //     }
 // }
-
-
-
-
-
 
 /**
   * @brief System Clock Configuration

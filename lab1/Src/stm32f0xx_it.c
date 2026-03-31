@@ -49,7 +49,7 @@ char input[2];
 void SysTick_Handler(void)
 {
   HAL_IncTick();
-  TickUSART(&key_count, input);
+  USART_Tick(&key_count, input);
 }
 
 /******************************************************************************/
