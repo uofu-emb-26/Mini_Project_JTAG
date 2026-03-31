@@ -15,11 +15,35 @@
 
 #define TDO_READ()  ((GPIOC->IDR & (1U << 3)) != 0)
 
+// JTAG TAP State Machine Definitions
+typedef enum {
+    TAP_TEST_LOGIC_RESET = 0,
+    TAP_RUN_TEST_IDLE,
+    TAP_SELECT_DR_SCAN,
+    TAP_CAPTURE_DR,
+    TAP_SHIFT_DR,
+    TAP_EXIT1_DR,
+    TAP_PAUSE_DR,
+    TAP_EXIT2_DR,
+    TAP_UPDATE_DR,
+    TAP_SELECT_IR_SCAN,
+    TAP_CAPTURE_IR,
+    TAP_SHIFT_IR,
+    TAP_EXIT1_IR,
+    TAP_PAUSE_IR,
+    TAP_EXIT2_IR,
+    TAP_UPDATE_IR
+} JTAG_State_t;
+
+// Global variable to track
+JTAG_State_t current_tap_state = TAP_TEST_LOGIC_RESET;
+
 // Function Declaration
 void SystemClock_Config(void);
 void JTAG_GPIO_Init(void);
 void JTAG_Delay(void);
 uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
+uint32_t JTAG_Read_IDCODE(void);
 
 /**
   * @brief  The application entry point.
@@ -31,18 +55,14 @@ int main(void){
   SystemClock_Config();
 
   JTAG_GPIO_Init();
+  HAL_Delay(1000);
 
   while (1)
   {
-    // TMS=1, TDI=0
-    JTAG_Shift_Bit(1, 0);
+    volatile uint32_t target_idcode = JTAG_Read_IDCODE();
 
-    // TMS=0, TDI=1
-    JTAG_Shift_Bit(0, 1);
-
-    for(volatile uint32_t i = 0; i < 500; i++) {
-        __NOP();
-    }
+    // Add a long delay to easily capture one full read on the logic analyzer
+    HAL_Delay(1000);
   }
 }
 
@@ -115,6 +135,53 @@ uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit) {
     return tdo_bit;
 }
 
+// JTAG TAP controller functions
+
+// Forces the target TAP controller into Test-Logic-Reset
+void JTAG_Reset_TAP(void) {
+    // 5 consecutive TMS=1 clocks guarantees a reset from any unknown state
+    for (int i = 0; i < 5; i++) {
+        JTAG_Shift_Bit(1, 0); 
+    }
+    current_tap_state = TAP_TEST_LOGIC_RESET;
+
+    // Immediately drop into Idle state (TMS=0)
+    JTAG_Shift_Bit(0, 0); 
+    current_tap_state = TAP_RUN_TEST_IDLE;
+}
+
+uint32_t JTAG_Read_IDCODE(void) {
+    uint32_t idcode = 0;
+
+    // Reset the TAP and go to Idle
+    JTAG_Reset_TAP();
+
+    // Navigate from Idle to Shift-DR
+    JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
+    JTAG_Shift_Bit(0, 0); // Select-DR-Scan -> Capture-DR
+    JTAG_Shift_Bit(0, 0); // Capture-DR -> Shift-DR
+    current_tap_state = TAP_SHIFT_DR;
+
+    // Shift out the 32-bit IDCODE (LSB first)
+    for (int i = 0; i < 32; i++) {
+        // CRITICAL: Must set TMS=1 to exit Shift-DR.
+        uint8_t tms = (i == 31) ? 1 : 0; 
+        
+        uint8_t tdo = JTAG_Shift_Bit(tms, 0); 
+        
+        if (tdo) {
+            idcode |= (1U << i); // Reassemble the bits into a 32-bit integer
+        }
+    }
+    
+    // Now in Exit1-DR. Navigate back to Idle safely.
+    current_tap_state = TAP_EXIT1_DR;
+    JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
+    JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
+    current_tap_state = TAP_RUN_TEST_IDLE;
+
+    return idcode;
+}
 
 /**
   * @brief System Clock Configuration
