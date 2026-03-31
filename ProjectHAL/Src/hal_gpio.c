@@ -289,3 +289,54 @@ void USART_Print_String(const char *input)
         USART_Print_Char(*input++);
     }
 }
+
+void jtagDelay(void)
+{
+  for(uint8_t i = 0; i < 21; i++)
+  {
+  }
+}
+
+uint8_t shiftBit(uint8_t tms, uint8_t tdi)
+{
+  // assumption: called on rising edge of timer.
+  // TMS is GPIO_PIN_1
+  // TDI is GPIO_PIN_2
+  // TDO is GPIO_PIN_3
+
+  jtagDelay();
+
+  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_1, tms ? GPIO_PIN_SET : GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_2, tdi ? GPIO_PIN_SET : GPIO_PIN_RESET);
+
+  jtagDelay();
+
+  uint16_t tdoBitValue = 0;
+
+  return (tdoBitValue == GPIO_PIN_SET) ? 1 : 0;
+}
+
+void TIM2_1MHz_Init(void)
+{
+    // Enable clock for TIM2
+    RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
+
+    // Prescaler = 0 → 8 MHz
+    TIM2->PSC = 0;
+
+    // Auto-reload = 3
+    TIM2->ARR = 10;
+
+    // Toggle mode on CH1
+    TIM2->CCMR1 &= ~(7 << 4);
+    TIM2->CCMR1 |= (3 << 4); // Toggle mode
+
+    // Enable output compare
+    TIM2->CCER |= TIM_CCER_CC1E;
+
+    // Set compare value
+    TIM2->CCR1 = 0;
+
+    // Enable timer
+    TIM2->CR1 |= TIM_CR1_CEN;
+}

@@ -21,3 +21,6 @@ void        USART_Init(void);
 void        USART_Tick(uint16_t *key_count, char *input);
 void        USART_Print_Char(char input);
 void        USART_Print_String(const char *input);
+void        jtagDelay(void);
+uint8_t     shiftBit(uint8_t tms, uint8_t tdi);
+void        TIM2_1MHz_Init(void);
