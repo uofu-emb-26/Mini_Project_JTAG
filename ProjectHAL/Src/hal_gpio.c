@@ -235,7 +235,7 @@ void USART_Command(uint16_t *key_count, char *input) {
         USART_Print_Char(input[*key_count]);
 
         // End of command
-        if (input[*key_count] == '\n') {
+        if (input[*key_count] == '\r') {
             
             // Validate and execute command (switch statement?)
             // if not command: print invalid command
@@ -332,7 +332,7 @@ void USART_Print_String(const char *input)
     Prompts user for input.
 */
 void USART_Prompt() {
-    USART_Print_String("\n>| ");
+    USART_Print_String("\r\n>| ");
 }
 
 void jtagDelay(void)

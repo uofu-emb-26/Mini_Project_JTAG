@@ -3,20 +3,6 @@
 #include <assert.h>
 #include "hal_gpio.h"
 
-// PC0: TCK, PC5: TMS, PC6: TDI, PC7: TDO, PC4: nRST
-#define TCK_HIGH()  (GPIOC->BSRR = (1U << 0))
-#define TCK_LOW()   (GPIOC->BSRR = (1U << (0 + 16)))
-
-#define TMS_HIGH()  (GPIOC->BSRR = (1U << 5))
-#define TMS_LOW()   (GPIOC->BSRR = (1U << (5 + 16)))
-#define TMS_WRITE(b) do { if(b) TMS_HIGH(); else TMS_LOW(); } while(0)
-
-#define TDI_HIGH()  (GPIOC->BSRR = (1U << 6))
-#define TDI_LOW()   (GPIOC->BSRR = (1U << (6 + 16)))
-#define TDI_WRITE(b) do { if(b) TDI_HIGH(); else TDI_LOW(); } while(0)
-
-#define TDO_READ()  ((GPIOC->IDR & (1U << 7)) != 0)
-
 // JTAG TAP State Machine Definitions
 typedef enum {
     TAP_TEST_LOGIC_RESET = 0,
@@ -42,12 +28,8 @@ JTAG_State_t current_tap_state = TAP_TEST_LOGIC_RESET;
 
 // Function Declaration
 void SystemClock_Config(void);
-void JTAG_GPIO_Init(void);
-void JTAG_Delay(void);
 uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
 uint32_t JTAG_Read_IDCODE(void);
-void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
-uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
 
 /**
   * @brief  The application entry point.
@@ -80,74 +62,6 @@ int main(void){
 
 //---------------------------------------------------------------------------------
 
-// JTAG Delay Function, 20 is enough for 1MHz
-void JTAG_Delay(void){
-    for(volatile uint32_t i = 0; i < 20; i++) {
-        __NOP(); 
-    }
-}
-
-// JTAG GPIO Init
-void JTAG_GPIO_Init(void) {
-    // Enable RCC Clock for GPIOC
-    RCC->AHBENR |= RCC_AHBENR_GPIOCEN;
-
-    // Clear MODER bits for PC0, PC3, PC4, PC5, PC6 and PC7
-    GPIOC->MODER &= ~((3U << (0 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2))| (3U << (7 * 2)));
-    
-    // PC0(TCK), PC5(TMS), PC6(TDI), PC4(nRST) Set to General Output (01)
-    // PC7(TDO) remains Input (00)
-    GPIOC->MODER |= ((1U << (0 * 2)) | (1U << (5 * 2)) | (1U << (6 * 2)) | (1U << (4 * 2)));
-
-    // OTYPER
-    // PC0, PC5, PC6 Push-Pull (Reset state)
-    // PC4 (nRST) Open-drain (Protect board)
-    GPIOC->OTYPER &= ~((1U << 0) | (1U << 5) | (1U << 6)); 
-    GPIOC->OTYPER |= (1U << 4);
-
-    // OSPEEDR
-    // PC0, PC5, PC6 Set to High-speed (11)
-    GPIOC->OSPEEDR |= ((3U << (0 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2)));
-
-    // PUPDR
-    // Clear pull-up/down resistors for the pins we are using
-    GPIOC->PUPDR &= ~((3U << (0 * 2)) | (3U << (7 * 2)) | (3U << (4 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2)));
-    // PC7(TDO) and PC4(nRST) Set to pull-up (01)
-    GPIOC->PUPDR |= ((1U << (7 * 2)) | (1U << (4 * 2)));
-
-    // Init state: TMS=1, TCK=0, TDI=0, nRST=1
-    // Note: TMS is now bit 5, TDI is now bit 6
-    GPIOC->BSRR = (1U << 5) | (1U << 4);               // Set PC5(TMS) and PC4(nRST) High
-    GPIOC->BSRR = (1U << (0 + 16)) | (1U << (6 + 16)); // Reset PC0(TCK) and PC6(TDI) Low
-}
-
-// JTAG Shift Function
-uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit) {
-    uint8_t tdo_bit;
-
-    // Setup Phase
-    // Master change data in TMS and TDI at TCK low
-    TCK_LOW();                   
-    TMS_WRITE(tms_bit);          
-    TDI_WRITE(tdi_bit);          
-    
-    // T_setup
-    JTAG_Delay();                
-
-    // Hold Phase
-    // TCK stay High to sample TMS and TDI
-    TCK_HIGH();                  
-    
-    // Hold the state, wait for TDO stable (T_hold)
-    JTAG_Delay();                
-
-    // Read TDO at TCK high
-    tdo_bit = TDO_READ();        
-    
-    TCK_LOW();
-    return tdo_bit;
-}
-
 // JTAG TAP controller functions
 // Forces the target TAP controller into Test-Logic-Reset
 void JTAG_Reset_TAP(void) {
@@ -173,68 +87,6 @@ uint32_t JTAG_Read_IDCODE(void) {
     uint32_t idcode = JTAG_Scan_DR(0x00000000, 32);
 
     return idcode;
-}
-
-// Scans an instruction into the Target's Instruction Register (IR)
-void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits) {
-    // 1. Navigate from Idle to Shift-IR
-    JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
-    JTAG_Shift_Bit(1, 0); // Select-DR-Scan -> Select-IR-Scan
-    JTAG_Shift_Bit(0, 0); // Select-IR-Scan -> Capture-IR
-    JTAG_Shift_Bit(0, 0); // Capture-IR -> Shift-IR
-    current_tap_state = TAP_SHIFT_IR;
-
-    // Shift the bits (LSB first)
-    for (int i = 0; i < num_bits; i++) {
-        // Extract the current lowest bit of the instruction to send on TDI
-        uint8_t tdi_bit = (instruction >> i) & 1;
-        
-        // Set TMS=1 on the very last bit to exit the shift state
-        uint8_t tms_bit = (i == (num_bits - 1)) ? 1 : 0;
-        
-        JTAG_Shift_Bit(tms_bit, tdi_bit); 
-    }
-
-    // Navigate from Exit1-IR back to Idle
-    current_tap_state = TAP_EXIT1_IR;
-    JTAG_Shift_Bit(1, 0); // Exit1-IR -> Update-IR
-    JTAG_Shift_Bit(0, 0); // Update-IR -> Idle
-    current_tap_state = TAP_RUN_TEST_IDLE;
-}
-
-// Scans data into and out of the Target's Data Register (DR)
-uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits) {
-    uint32_t data_in = 0;
-
-    // Navigate from Idle to Shift-DR
-    JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
-    JTAG_Shift_Bit(0, 0); // Select-DR-Scan -> Capture-DR
-    JTAG_Shift_Bit(0, 0); // Capture-DR -> Shift-DR
-    current_tap_state = TAP_SHIFT_DR;
-
-    // Shift the bits (LSB first)
-    for (int i = 0; i < num_bits; i++) {
-        // Extract the current lowest bit to send on TDI
-        uint8_t tdi_bit = (data_out >> i) & 1;
-        
-        // CRITICAL: Set TMS=1 on the very last bit
-        uint8_t tms_bit = (i == (num_bits - 1)) ? 1 : 0;
-        
-        // Shift it and read what the target is saying at the same time
-        uint8_t tdo_bit = JTAG_Shift_Bit(tms_bit, tdi_bit); 
-        
-        if (tdo_bit) {
-            data_in |= (1U << i); // Reassemble the received bits
-        }
-    }
-
-    // Navigate from Exit1-DR back to Idle
-    current_tap_state = TAP_EXIT1_DR;
-    JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
-    JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
-    current_tap_state = TAP_RUN_TEST_IDLE;
-
-    return data_in;
 }
 
 /**
