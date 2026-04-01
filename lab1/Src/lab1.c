@@ -44,6 +44,10 @@ void JTAG_GPIO_Init(void);
 void JTAG_Delay(void);
 uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
 uint32_t JTAG_Read_IDCODE(void);
+void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
+uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
+
+//---------------------------------------------------------------------------------
 
 /**
   * @brief  The application entry point.
@@ -65,6 +69,8 @@ int main(void){
     HAL_Delay(1000);
   }
 }
+
+//---------------------------------------------------------------------------------
 
 // JTAG Delay Function, 20 is enough for 1MHz
 void JTAG_Delay(void){
