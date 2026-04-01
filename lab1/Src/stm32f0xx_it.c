@@ -60,6 +60,5 @@ uint16_t key_count = 0;
 char input[40];
 void USART3_4_IRQHandler(void)
 {
-  USART_Command(&key_count, input);
-  // USART_Tick(&key_count, input);
+  USART_Tick(&key_count, input);
 }

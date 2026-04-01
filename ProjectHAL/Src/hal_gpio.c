@@ -213,20 +213,19 @@ void USART_Init() {
     USART3->CR1 |= (0b1 << 3); // Transmitter enable
     USART3->CR1 |= (0b1 << 2); // Receiver enable
     USART3->CR1 |= (0b1 << 5); // RX interrupt enable (USART)
-    USART3->CR1 |= 0b1;        // USART enable, p747
+    USART3->CR1 |=  0b1;       // USART enable, p747
 
     NVIC_EnableIRQ(USART3_4_IRQn);
     NVIC_SetPriority(USART3_4_IRQn, 1); // RX interrupt enable (NVIC)
 
-    USART_Print_String("\nUSART connection established.\n");
-
+    USART_Print_String("\r\nUSART connection established.");
     USART_Prompt();
 }
 
 /*
     Processes USART input, validates it, and executes a command if possible.
 */
-void USART_Command(uint16_t *key_count, char *input) {
+void USART_Tick(uint16_t *key_count, char *input) {
 
     // If new character is received
     if ((USART3->ISR & USART_ISR_RXNE) != 0) {
@@ -238,80 +237,29 @@ void USART_Command(uint16_t *key_count, char *input) {
 
         // End of command
         if (input[*key_count] == '\r') {
-            
-            // Validate and execute command (switch statement?)
-            // if not command: print invalid command
             input[*key_count] = '\0';
-            USART_Print_String("\nInvalid command: ");
-            USART_Print_String(input);
             *key_count = 0;
-            USART_Prompt();
+            USART_Execute(input);
         }
-        else {
-
-            // Increment key count for this new character
-            (*key_count)++;
-        }
+        else (*key_count)++;
     }
 }
 
-void USART_Tick(uint16_t *key_count, char *input) {
-    if ((USART3->ISR & USART_ISR_RXNE) != 0) {
-        // read the data from register and store it
-        input[*key_count] = USART3->RDR;
-        (*key_count)++;
-
-        if ((*key_count) == 2) {
-            // Check first char for color
-            uint16_t pin;
-
-            switch (input[0]) {
-                case ('R'):
-                case ('r'):
-                    pin = PIN_RED;
-                    break;
-                case ('B'):
-                case ('b'):
-                    pin = PIN_BLUE;
-                    break;
-                case ('O'):
-                case ('o'):
-                    pin = PIN_ORANGE;
-                    break;
-                case ('G'):
-                case ('g'):
-                    pin = PIN_GREEN;
-                    break;
-                default:
-                    pin = 0;
-                    USART_Print_String("Invalid pin");
-                    break;
-            }
-
-            // Check second char for setting
-            if (pin != 0) {
-                switch (input[1]) {
-                case ('0'):
-                    HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_RESET);
-                    break;
-                case ('1'):
-                    HAL_GPIO_WritePin(GPIOC, pin, GPIO_PIN_SET);
-                    break;
-                case ('2'):
-                    HAL_GPIO_TogglePin(GPIOC, pin);
-                    break;
-                default:
-                USART_Print_String("Invalid setting");
-                    break;
-                }
-            }
-            USART_Print_Char(input[0]);
-            USART_Print_Char(input[1]);
-            USART_Print_String("\r\n");
-            (*key_count) = 0;
-        }
-        else if ((*key_count) > 2) (*key_count) = 0;
+/*
+    Given a complete line of input, executes command or reports invalid.
+*/
+void USART_Execute(char *input)
+{
+    if (strcmp(input, "signal") == 0) {
+        USART_Print_String("\r\nSending signal!");
+        USART_Print_String("\r\n...");
+        USART_Print_String("\r\nDone!");
     }
+    else {
+        USART_Print_String("\r\nInvalid command: ");
+        USART_Print_String(input);
+    }
+    USART_Prompt();
 }
 
 void USART_Print_Char(char input)
@@ -335,55 +283,4 @@ void USART_Print_String(const char *input)
 */
 void USART_Prompt() {
     USART_Print_String("\r\n>| ");
-}
-
-void jtagDelay(void)
-{
-  for(uint8_t i = 0; i < 21; i++)
-  {
-  }
-}
-
-uint8_t shiftBit(uint8_t tms, uint8_t tdi)
-{
-  // assumption: called on rising edge of timer.
-  // TMS is GPIO_PIN_1
-  // TDI is GPIO_PIN_2
-  // TDO is GPIO_PIN_3
-
-  jtagDelay();
-
-  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_1, tms ? GPIO_PIN_SET : GPIO_PIN_RESET);
-  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_2, tdi ? GPIO_PIN_SET : GPIO_PIN_RESET);
-
-  jtagDelay();
-
-  uint16_t tdoBitValue = 0;
-
-  return (tdoBitValue == GPIO_PIN_SET) ? 1 : 0;
-}
-
-void TIM2_1MHz_Init(void)
-{
-    // Enable clock for TIM2
-    RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
-
-    // Prescaler = 0 → 8 MHz
-    TIM2->PSC = 0;
-
-    // Auto-reload = 3
-    TIM2->ARR = 10;
-
-    // Toggle mode on CH1
-    TIM2->CCMR1 &= ~(7 << 4);
-    TIM2->CCMR1 |= (3 << 4); // Toggle mode
-
-    // Enable output compare
-    TIM2->CCER |= TIM_CCER_CC1E;
-
-    // Set compare value
-    TIM2->CCR1 = 0;
-
-    // Enable timer
-    TIM2->CR1 |= TIM_CR1_CEN;
 }
