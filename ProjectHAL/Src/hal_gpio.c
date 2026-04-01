@@ -218,6 +218,8 @@ void USART_Init() {
     NVIC_EnableIRQ(USART3_4_IRQn);
     NVIC_SetPriority(USART3_4_IRQn, 1); // RX interrupt enable (NVIC)
 
+    USART_Print_String("\nUSART connection established.\n");
+
     USART_Prompt();
 }
 
