@@ -182,29 +182,29 @@ void InitLEDs() {
 Initializes UART connection.
 
 Wiring:
-PC4 TX  (Yellow RX wire)
-PC5 RX  (Orange TX wire)
+PB10 TX (Yellow RX wire)
+PB11 RX (Orange TX wire)
 GND GND (Black GND wire)
 */
 void USART_Init() {
     
     // Initialize pins
-    GPIO_InitTypeDef initTX = {GPIO_PIN_4,
+    GPIO_InitTypeDef initTX = {GPIO_PIN_10,
         GPIO_MODE_AF_PP,
         GPIO_PULLUP,
         GPIO_SPEED_FREQ_LOW,
-        GPIO_AF1_USART3
+        GPIO_AF4_USART3
     };
     
-    GPIO_InitTypeDef initRX = {GPIO_PIN_5,
+    GPIO_InitTypeDef initRX = {GPIO_PIN_11,
         GPIO_MODE_AF_PP,
         GPIO_PULLUP,
         GPIO_SPEED_FREQ_LOW,
-        GPIO_AF1_USART3
+        GPIO_AF4_USART3
     };
       
-    InitGPIO(GPIOC, &initTX);
-    InitGPIO(GPIOC, &initRX);
+    InitGPIO(GPIOB, &initTX);
+    InitGPIO(GPIOB, &initRX);
 
     // Set Baud rate to 115200
     // BRR = f_clk / baud rate

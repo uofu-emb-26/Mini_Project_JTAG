@@ -57,20 +57,24 @@ int main(void){
   
   HAL_Init();
   SystemClock_Config();
+
+  RCC->AHBENR |= RCC_AHBENR_GPIOBEN; //set IOPCEN bit 
   HAL_RCC_GPIOC_CLK_Enable();
   __HAL_RCC_USART3_CLK_ENABLE();
 
-  USART_Init();
   InitLEDs();
+  USART_Init();
+
   JTAG_GPIO_Init();
   HAL_Delay(1000);
 
   while (1)
   {
+    /*
     volatile uint32_t target_idcode = JTAG_Read_IDCODE();
 
     // Add a long delay to easily capture one full read on the logic analyzer
-    HAL_Delay(1000);
+    HAL_Delay(1000);*/
   }
 }
 
