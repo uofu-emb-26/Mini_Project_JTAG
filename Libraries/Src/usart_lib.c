@@ -11,8 +11,8 @@
  * Currently only supports USART3 pins: PC4/5, PB10/11, PD8/9, PC10/11.
  * 
  * Parameters:
- * - pin_tx  : GPIO port, pin number, and alternate function for TX.
- * - pin_rx  : GPIO port, pin number, and alternate function for RX.
+ * - pair     : GPIO port, pin number, and alternate function for TX + RX.
+ * - baud_rate: Desired baud rate. This should generally be 115200.
  */
 void USART_Init(USART_PAIR pair, uint32_t baud_rate) {
 
@@ -46,13 +46,13 @@ void USART_Init(USART_PAIR pair, uint32_t baud_rate) {
     NVIC_EnableIRQ(USART3_4_IRQn);
     NVIC_SetPriority(USART3_4_IRQn, 1); // RX interrupt enable (NVIC)
 
-    USART_Print_String("\r\nUSART connection established.");
+    USART_println("USART connection established.");
     USART_Prompt();
 }
 
 /*
-    Processes USART input, validates it, and executes a command if possible.
-*/
+ * Processes USART input, validates it, and executes it as a command if line ends.
+ */
 void USART_Tick(uint16_t *key_count, char *input) {
 
     // If new character is received
@@ -61,11 +61,11 @@ void USART_Tick(uint16_t *key_count, char *input) {
         // Read character from register and store it
         input[*key_count] = USART3->RDR;
 
-        USART_Print_Char(input[*key_count]);
+        USART_printc(input[*key_count]);
 
         // End of command
         if (input[*key_count] == '\r') {
-            input[*key_count] = '\0';
+            input[*key_count] = '\0'; // Add terminator
             *key_count = 0;
             USART_Execute(input);
         }
@@ -74,26 +74,32 @@ void USART_Tick(uint16_t *key_count, char *input) {
 }
 
 /*
-    Given a complete line of input, executes command or reports invalid.
-*/
+ * Given a complete line of input, executes command or reports invalid.
+ */
 void USART_Execute(char *input)
 {
     if (strcmp(input, "signal") == 0) {
-        USART_Print_String("\r\nSending signal!");
-        USART_Print_String("\r\n...");
-        USART_Print_String("\r\nDone!");
+        USART_println("Sending signal!");
+        USART_println("...");
+        USART_println("Done!");
+    }
+    else if (strcmp(input, "idcode") == 0) {
+        USART_println("Getting IDCODE...");
+        // function call here
+        USART_println("IDCODE: ");
+        USART_printstr("######");
     }
     else {
-        USART_Print_String("\r\nInvalid command: ");
-        USART_Print_String(input);
+        USART_println("Invalid command: ");
+        USART_printstr(input);
     }
     USART_Prompt();
 }
 
 /*
-    Prints a single character to terminal.
-*/
-void USART_Print_Char(char input)
+ * Prints the provided character to terminal.
+ */
+void USART_printc(char input)
 {
     // Check USART flag indicating transmit register is empty
     while ((USART3->ISR & USART_ISR_TXE) == 0) { }
@@ -103,18 +109,26 @@ void USART_Print_Char(char input)
 }
 
 /*
-    Prints a string to terminal.
-*/
-void USART_Print_String(const char *input)
+ * Prints the provided string to terminal.
+ */
+void USART_printstr(const char *input)
 {
     while (*input) {
-        USART_Print_Char(*input++);
+        USART_printc(*input++);
     }
 }
 
 /*
-    Prompts user for input.
-*/
+ * Prints the provided string to terminal on a new line.
+ */
+void USART_println(const char *input) {
+    USART_printstr("\r\n");
+    USART_printstr(input);
+}
+
+/*
+ * Prompts the user for input with a terminal label.
+ */
 void USART_Prompt() {
-    USART_Print_String("\r\n>| ");
+    USART_println(">| ");
 }

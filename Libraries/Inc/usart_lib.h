@@ -26,8 +26,9 @@ static const USART_PAIR PD8_PD9   = {GPIOD, GPIO_PIN_8,  GPIO_PIN_9,  GPIO_AF0_U
 void        USART_Init(USART_PAIR pair, uint32_t baud_rate);
 void        USART_Tick(uint16_t *key_count, char *input);
 void        USART_Execute(char *input);
-void        USART_Print_Char(char input);
-void        USART_Print_String(const char *input);
+void        USART_printc(char input);
+void        USART_printstr(const char *input);
+void        USART_println(const char *input);
 void        USART_Prompt(void);
 
 #endif
