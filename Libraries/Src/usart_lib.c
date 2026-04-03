@@ -14,30 +14,29 @@
  * - pin_tx  : GPIO port, pin number, and alternate function for TX.
  * - pin_rx  : GPIO port, pin number, and alternate function for RX.
  */
-void USART_Init(USART_PIN pin_tx, USART_PIN pin_rx) {
+void USART_Init(USART_PAIR pair, uint32_t baud_rate) {
 
     __HAL_RCC_USART3_CLK_ENABLE();
     
-    GPIO_InitTypeDef initTX = {pin_tx.pin,
+    GPIO_InitTypeDef initTX = {pair.tx,
         GPIO_MODE_AF_PP,
         GPIO_PULLUP,
         GPIO_SPEED_FREQ_LOW,
-        pin_tx.alt_fn
+        pair.alt_fn
     };
     
-    GPIO_InitTypeDef initRX = {pin_rx.pin,
+    GPIO_InitTypeDef initRX = {pair.rx,
         GPIO_MODE_AF_PP,
         GPIO_PULLUP,
         GPIO_SPEED_FREQ_LOW,
-        pin_rx.alt_fn
+        pair.alt_fn
     };
     
-    InitGPIO(pin_tx.port, &initTX);
-    InitGPIO(pin_rx.port, &initRX);
+    InitGPIO(pair.port, &initTX);
+    InitGPIO(pair.port, &initRX);
 
-    // Set Baud rate to 115200
     // BRR = f_clk / baud rate
-    USART3->BRR = HAL_RCC_GetHCLKFreq() / 115200;
+    USART3->BRR = HAL_RCC_GetHCLKFreq() / baud_rate;
 
     USART3->CR1 |= (0b1 << 3); // Transmitter enable
     USART3->CR1 |= (0b1 << 2); // Receiver enable
