@@ -2,39 +2,38 @@
 #include <stm32f0xx_hal.h>
 #include <stm32f0xx_hal_gpio.h>
 #include <string.h>
+#include <assert.h>
 #include "usart_lib.h"
 #include "gpio_lib.h"
 
 /*
  * Configures and enables USART peripheral on the specified pins.
- * Currently only supports AF4_USART3 pins.
+ * Currently only supports USART3 pins: PC4/5, PB10/11, PD8/9, PC10/11.
  * 
  * Parameters:
- * - tx_port : GPIO port for TX (A-F)
- * - tx_pin  : GPIO pin for TX (0-15)
- * - rx_port : GPIO port for RX (A-F)
- * - rx_pin  : GPIO pin for RX (0-15)
+ * - pin_tx  : GPIO port, pin number, and alternate function for TX.
+ * - pin_rx  : GPIO port, pin number, and alternate function for RX.
  */
-void USART_Init(GPIO_TypeDef *tx_port, uint16_t tx_pin, GPIO_TypeDef *rx_port, uint16_t rx_pin) {
+void USART_Init(USART_PIN pin_tx, USART_PIN pin_rx) {
 
     __HAL_RCC_USART3_CLK_ENABLE();
     
-    GPIO_InitTypeDef initTX = {tx_pin,
+    GPIO_InitTypeDef initTX = {pin_tx.pin,
         GPIO_MODE_AF_PP,
         GPIO_PULLUP,
         GPIO_SPEED_FREQ_LOW,
-        GPIO_AF4_USART3
+        pin_tx.alt_fn
     };
     
-    GPIO_InitTypeDef initRX = {rx_pin,
+    GPIO_InitTypeDef initRX = {pin_rx.pin,
         GPIO_MODE_AF_PP,
         GPIO_PULLUP,
         GPIO_SPEED_FREQ_LOW,
-        GPIO_AF4_USART3
+        pin_rx.alt_fn
     };
     
-    InitGPIO(tx_port, &initTX);
-    InitGPIO(rx_port, &initRX);
+    InitGPIO(pin_tx.port, &initTX);
+    InitGPIO(pin_rx.port, &initRX);
 
     // Set Baud rate to 115200
     // BRR = f_clk / baud rate

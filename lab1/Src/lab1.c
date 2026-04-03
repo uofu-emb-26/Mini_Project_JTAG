@@ -63,7 +63,7 @@ int main(void){
   HAL_RCC_GPIOC_CLK_Enable();
 
   InitLEDs();
-  USART_Init(GPIOB, GPIO_PIN_10, GPIOB, GPIO_PIN_11);
+  USART_Init(TX_PB10, RX_PB11);
 
   JTAG_GPIO_Init();
   HAL_Delay(1000);
