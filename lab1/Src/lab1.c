@@ -61,10 +61,9 @@ int main(void){
 
   RCC->AHBENR |= RCC_AHBENR_GPIOBEN; //set IOPCEN bit 
   HAL_RCC_GPIOC_CLK_Enable();
-  __HAL_RCC_USART3_CLK_ENABLE();
 
   InitLEDs();
-  USART_Init();
+  USART_Init(GPIOB, GPIO_PIN_10, GPIOB, GPIO_PIN_11);
 
   JTAG_GPIO_Init();
   HAL_Delay(1000);

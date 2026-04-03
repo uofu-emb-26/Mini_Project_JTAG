@@ -6,31 +6,35 @@
 #include "gpio_lib.h"
 
 /*
-Initializes USART pins, interrupts, and enables peripheral.
+ * Configures and enables USART peripheral on the specified pins.
+ * Currently only supports AF4_USART3 pins.
+ * 
+ * Parameters:
+ * - tx_port : GPIO port for TX (A-F)
+ * - tx_pin  : GPIO pin for TX (0-15)
+ * - rx_port : GPIO port for RX (A-F)
+ * - rx_pin  : GPIO pin for RX (0-15)
+ */
+void USART_Init(GPIO_TypeDef *tx_port, uint16_t tx_pin, GPIO_TypeDef *rx_port, uint16_t rx_pin) {
 
-Wiring:
-PB10 TX (Yellow RX wire)
-PB11 RX (Orange TX wire)
-GND GND (Black GND wire)
-*/
-void USART_Init() {
-
-    GPIO_InitTypeDef initTX = {GPIO_PIN_10,
+    __HAL_RCC_USART3_CLK_ENABLE();
+    
+    GPIO_InitTypeDef initTX = {tx_pin,
         GPIO_MODE_AF_PP,
         GPIO_PULLUP,
         GPIO_SPEED_FREQ_LOW,
         GPIO_AF4_USART3
     };
     
-    GPIO_InitTypeDef initRX = {GPIO_PIN_11,
+    GPIO_InitTypeDef initRX = {rx_pin,
         GPIO_MODE_AF_PP,
         GPIO_PULLUP,
         GPIO_SPEED_FREQ_LOW,
         GPIO_AF4_USART3
     };
-      
-    InitGPIO(GPIOB, &initTX);
-    InitGPIO(GPIOB, &initRX);
+    
+    InitGPIO(tx_port, &initTX);
+    InitGPIO(rx_port, &initRX);
 
     // Set Baud rate to 115200
     // BRR = f_clk / baud rate
