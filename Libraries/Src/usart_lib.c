@@ -2,7 +2,7 @@
 #include <stm32f0xx_hal.h>
 #include <stm32f0xx_hal_gpio.h>
 #include <string.h>
-#include "hal_gpio.h"
+#include "usart_lib.h"
 
 uint16_t GetPin(uint16_t pin_bits) {
     uint16_t pin;

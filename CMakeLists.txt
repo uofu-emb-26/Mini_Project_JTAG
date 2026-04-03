@@ -37,7 +37,7 @@ add_subdirectory(Drivers)
 
 include(flash_stm32)
 
-add_subdirectory(ProjectHAL)
+add_subdirectory(Libraries)
 add_subdirectory(lab1)
 
 # Remove wrong libob.a library dependency when using cpp files

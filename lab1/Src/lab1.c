@@ -1,7 +1,7 @@
 #include "main.h"
 #include "stm32f0xx_hal.h"
 #include <assert.h>
-#include "hal_gpio.h"
+#include "usart_lib.h"
 
 // PC0: TCK, PC5: TMS, PC6: TDI, PC7: TDO, PC4: nRST
 #define TCK_HIGH()  (GPIOC->BSRR = (1U << 0))

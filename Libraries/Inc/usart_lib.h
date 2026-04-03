@@ -2,8 +2,8 @@
 #include <stm32f0xx_hal.h>
 #include <stm32f0xx_hal_gpio.h>
 
-#ifndef HAL_GPIO_H
-#define HAL_GPIO_H
+#ifndef USART_LIB_H
+#define USART_LIB_H
 
 #include "stm32f0xx_hal.h"
 
@@ -11,8 +11,6 @@
 #define PIN_BLUE    GPIO_PIN_7
 #define PIN_ORANGE  GPIO_PIN_8
 #define PIN_GREEN   GPIO_PIN_9
-
-#endif
 
 uint16_t    GetPin(uint16_t pin_bits);
 void        InitGPIO(GPIO_TypeDef  *GPIOx, GPIO_InitTypeDef *GPIO_Init);
@@ -23,3 +21,5 @@ void        USART_Execute(char *input);
 void        USART_Print_Char(char input);
 void        USART_Print_String(const char *input);
 void        USART_Prompt(void);
+
+#endif

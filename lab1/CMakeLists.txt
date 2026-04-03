@@ -20,7 +20,7 @@ target_compile_definitions(lab1 PRIVATE
 # Add linked libraries
 target_link_libraries(lab1
     STM32_Drivers
-    ProjectHAL
+    Libraries
 )
 
 flash_target(lab1)
