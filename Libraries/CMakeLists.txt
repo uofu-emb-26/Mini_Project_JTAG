@@ -1,4 +1,5 @@
 add_library(Libraries
+    Src/gpio_lib.c
     Src/usart_lib.c
 )
 

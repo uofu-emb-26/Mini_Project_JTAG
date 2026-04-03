@@ -1,6 +1,7 @@
 #include "main.h"
 #include "stm32f0xx_hal.h"
 #include <assert.h>
+#include "gpio_lib.h"
 #include "usart_lib.h"
 
 // PC0: TCK, PC5: TMS, PC6: TDI, PC7: TDO, PC4: nRST
