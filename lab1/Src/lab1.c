@@ -2,6 +2,7 @@
 #include "stm32f0xx_hal.h"
 #include <assert.h>
 #include <stdint.h>
+#include <string.h>
 #include "gpio_lib.h"
 #include "usart_lib.h"
 
@@ -240,8 +241,16 @@ void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits) {
     current_tap_state = TAP_RUN_TEST_IDLE;
 }
 
+
+// tx is the tdi line
+// rx is the tdo line
 // Scans data into and out of the Target's Data Register (DR)
-uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits) {
+uint32_t JTAG_Scan_DR( uint8_t *tdi_bits, uint8_t *tdo_bits, uint16_t num_bits) {
+
+    if(tdo_bits) {
+    memset(tdo_bits, 0, (num_bits + 7) / 8) // clear the output array to store incoming bits
+    }
+
     uint32_t data_in = 0;
 
     // Navigate from Idle to Shift-DR
