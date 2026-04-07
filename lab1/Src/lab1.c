@@ -1,6 +1,7 @@
 #include "main.h"
 #include "stm32f0xx_hal.h"
 #include <assert.h>
+#include <stdint.h>
 #include "gpio_lib.h"
 #include "usart_lib.h"
 
@@ -17,6 +18,10 @@
 #define TDI_WRITE(b) do { if(b) TDI_HIGH(); else TDI_LOW(); } while(0)
 
 #define TDO_READ()  ((GPIOC->IDR & (1U << 7)) != 0)
+
+// BSR 
+#define BSR_NUMBER_BITS   232
+#define BSR_NUMBER_BYTES  ((BSR_NUMBER_BITS + 7) / 8)
 
 // JTAG TAP State Machine Definitions
 typedef enum {
@@ -50,6 +55,10 @@ uint32_t JTAG_Read_IDCODE(void);
 void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
 uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
 
+// we are dealing with a 232-bit BSR, so we need a byte array to hold it
+static void set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value);
+static uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index, uint8_t *value);
+
 /**
   * @brief  The application entry point.
   * @retval int
@@ -72,9 +81,39 @@ int main(void){
   {
     volatile uint32_t target_idcode = JTAG_Read_IDCODE();
 
+    char IDCODE_STRING[64];
+    sprintf(IDCODE_STRING, "IDCODE = 0x%08lX\r\n", target_idcode);
+    USART_printstr(IDCODE_STRING);
+
+    if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
+        USART_printstr("Read failed or no device detected\r\n");
+    } else {
+        USART_printstr("Valid IDCODE read\r\n");
+    }
+
     // Add a long delay to easily capture one full read on the logic analyzer
     HAL_Delay(1000);
   }
+}
+
+//----------------------------- BSR HELPER FUNCTIONS-----------------------------
+
+static void set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value) {
+    uint32_t byte_index = bit_index / 8;
+    uint32_t bit_position = bit_index % 8;
+
+    if (value) {
+        array[byte_index] |= (1U << bit_position);
+    } else {
+        array[byte_index] &= ~(1U << bit_position);
+    }
+}
+
+static uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index,) {
+    uint32_t byte_index = bit_index / 8;
+    uint32_t bit_position = bit_index % 8;
+
+    return (array[byte_index] >> bit_position) & 1U;
 }
 
 //---------------------------------------------------------------------------------
