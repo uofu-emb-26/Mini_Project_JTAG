@@ -22,10 +22,10 @@ static const USART_PAIR PC4_PC5   = {GPIOC, GPIO_PIN_4,  GPIO_PIN_5,  GPIO_AF1_U
 static const USART_PAIR PC10_PC11 = {GPIOC, GPIO_PIN_10, GPIO_PIN_11, GPIO_AF1_USART3};
 static const USART_PAIR PD8_PD9   = {GPIOD, GPIO_PIN_8,  GPIO_PIN_9,  GPIO_AF0_USART3};
 
-typedef void (*USART_CMD_FN)(void);
-
 // ------------------------------------------------------------------------------------
 // Bindings of terminal input strings and executable functions.
+
+typedef void (*USART_CMD_FN)(void);
 
 typedef struct {
     const char *name;
