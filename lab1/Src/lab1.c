@@ -22,30 +22,19 @@
 #define nRST_HIGH()  (GPIOC->BSRR = (1U << 4))
 
 #define nRST_LOW()   (GPIOC->BSRR = (1U << (4 + 16)))
+
+// Function Declaration
+void SystemClock_Config(void);
+void JTAG_GPIO_Init(void);
+void JTAG_Delay(void);
+uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
+void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
+uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
 uint32_t JTAG_Read_IDCODE(void);
-
-void milestone_3(){
-  volatile uint32_t target_idcode = JTAG_Read_IDCODE();
-
-    char IDCODE_STRING[64];
-    sprintf(IDCODE_STRING, "IDCODE = 0x%08lX\r\n", target_idcode);
-    USART_printstr(IDCODE_STRING);
-
-    if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
-        USART_println("Read failed or no device detected\r\n");
-    } else {
-        USART_println("Valid IDCODE read\r\n");
-    }
-}
+void cmd_idcode(void);
+void cmd_signal(void);
 
 // ------------------------------------------------------------------------------------
-// USART Command Functions
-
-void cmd_signal(void) {
-  USART_println("Sending signal...");
-  USART_println("Done!");
-};
-
 /*
  * USART Terminal Command List
  * 
@@ -54,7 +43,7 @@ void cmd_signal(void) {
  */
 static const USART_CMD commands[] = {
   {"signal", cmd_signal},
-  {"milestone_3", milestone_3}
+  {"idcode", cmd_idcode}
 };
 
 // ------------------------------------------------------------------------------------
@@ -81,14 +70,6 @@ typedef enum {
 
 // Global variable to track
 JTAG_State_t current_tap_state = TAP_TEST_LOGIC_RESET;
-
-// Function Declaration
-void SystemClock_Config(void);
-void JTAG_GPIO_Init(void);
-void JTAG_Delay(void);
-uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
-void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
-uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
 
 void JTAG_Target_Reset(void);
 
@@ -280,6 +261,25 @@ uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits) {
     current_tap_state = TAP_RUN_TEST_IDLE;
 
     return data_in;
+}
+
+void cmd_signal(void) {
+  USART_println("Sending signal...");
+  USART_println("Done!");
+};
+
+void cmd_idcode(void) {
+  volatile uint32_t target_idcode = JTAG_Read_IDCODE();
+
+    char IDCODE_STRING[64];
+    sprintf(IDCODE_STRING, "IDCODE = 0x%08lX\r\n", target_idcode);
+    USART_printstr(IDCODE_STRING);
+
+    if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
+        USART_println("Read failed or no device detected\r\n");
+    } else {
+        USART_println("Valid IDCODE read\r\n");
+    }
 }
 
 /**
