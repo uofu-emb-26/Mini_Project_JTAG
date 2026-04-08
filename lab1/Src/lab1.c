@@ -31,6 +31,7 @@ uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
 void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
 uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
 uint32_t JTAG_Read_IDCODE(void);
+uint32_t JTAG_Read_STM32F1_IDCODE(void);
 void cmd_idcode(void);
 void cmd_signal(void);
 
@@ -269,7 +270,7 @@ void cmd_signal(void) {
 };
 
 void cmd_idcode(void) {
-  volatile uint32_t target_idcode = JTAG_Read_IDCODE();
+  volatile uint32_t target_idcode = JTAG_Read_STM32F1_IDCODE();
 
     char IDCODE_STRING[64];
     sprintf(IDCODE_STRING, "IDCODE = 0x%08lX\r\n", target_idcode);
@@ -281,6 +282,36 @@ void cmd_idcode(void) {
         USART_println("Valid IDCODE read\r\n");
     }
 }
+
+uint32_t JTAG_Read_STM32F1_IDCODE(void) {
+    JTAG_Reset_TAP();
+
+    // IR Scan (9 bits total)
+    // Combined 9-bit opcode: (0x01 << 4) | 0x0F = 0x1F
+    JTAG_Scan_IR(0x1F, 9);
+
+    uint32_t idcode = 0;
+
+    JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
+    JTAG_Shift_Bit(0, 0); // Select-DR-Scan -> Capture-DR
+    JTAG_Shift_Bit(0, 0); // Capture-DR -> Shift-DR
+
+    JTAG_Shift_Bit(0, 0);
+
+    for (int i = 0; i < 32; i++) {
+        uint8_t tms = (i == 31) ? 1 : 0; // Exit shift on last bit
+        uint8_t tdo = JTAG_Shift_Bit(tms, 0);
+        if (tdo) {
+            idcode |= (1U << i);
+        }
+    }
+
+    // Return to Idle
+    JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
+    JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
+
+    return idcode;
+  }
 
 /**
   * @brief System Clock Configuration
