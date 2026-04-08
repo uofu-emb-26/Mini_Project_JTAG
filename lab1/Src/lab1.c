@@ -3,6 +3,7 @@
 #include <assert.h>
 #include "gpio_lib.h"
 #include "usart_lib.h"
+#include <stdio.h>
 
 // PC0: TCK, PC5: TMS, PC6: TDI, PC7: TDO, PC4: nRST
 #define TCK_HIGH()  (GPIOC->BSRR = (1U << 0))
@@ -17,6 +18,10 @@
 #define TDI_WRITE(b) do { if(b) TDI_HIGH(); else TDI_LOW(); } while(0)
 
 #define TDO_READ()  ((GPIOC->IDR & (1U << 7)) != 0)
+
+#define nRST_HIGH()  (GPIOC->BSRR = (1U << 4))
+
+#define nRST_LOW()   (GPIOC->BSRR = (1U << (4 + 16)))
 
 // JTAG TAP State Machine Definitions
 typedef enum {
@@ -50,6 +55,8 @@ uint32_t JTAG_Read_IDCODE(void);
 void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
 uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
 
+void JTAG_Target_Reset(void);
+
 /**
   * @brief  The application entry point.
   * @retval int
@@ -72,16 +79,34 @@ int main(void){
   {
     volatile uint32_t target_idcode = JTAG_Read_IDCODE();
 
+    char IDCODE_STRING[64];
+    sprintf(IDCODE_STRING, "IDCODE = 0x%08lX\r\n", target_idcode);
+    USART_printstr(IDCODE_STRING);
+
+    if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
+        USART_println("Read failed or no device detected\r\n");
+    } else {
+        USART_println("Valid IDCODE read\r\n");
+    }
+
     // Add a long delay to easily capture one full read on the logic analyzer
     HAL_Delay(1000);
-  }
+}
+}
+
+void JTAG_Target_Reset(void)
+{
+    nRST_LOW();
+    HAL_Delay(20);
+    nRST_HIGH();
+    HAL_Delay(20);
 }
 
 //---------------------------------------------------------------------------------
 
 // JTAG Delay Function, 20 is enough for 1MHz
 void JTAG_Delay(void){
-    for(volatile uint32_t i = 0; i < 20; i++) {
+    for(volatile uint32_t i = 0; i < 300 ; i++) {
         __NOP(); 
     }
 }
@@ -163,13 +188,14 @@ void JTAG_Reset_TAP(void) {
 
 uint32_t JTAG_Read_IDCODE(void) {
 
-    // Reset the TAP and go to Idle
+    nRST_LOW();
+    HAL_Delay(20);
+
     JTAG_Reset_TAP();
-
-    // ARM Cortex-M IR length is 4 bits, IDCODE instruction is 0xE
-    JTAG_Scan_IR(0xE, 4);
-
     uint32_t idcode = JTAG_Scan_DR(0x00000000, 32);
+
+    nRST_HIGH();
+    HAL_Delay(20);
 
     return idcode;
 }
