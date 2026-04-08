@@ -20,6 +20,8 @@
 
 #define TDO_READ()  ((GPIOC->IDR & (1U << 7)) != 0)
 
+
+
 // BSR 
 #define BSR_NUMBER_BITS   232
 #define BSR_NUMBER_BYTES  ((BSR_NUMBER_BITS + 7) / 8)
@@ -84,7 +86,7 @@ int main(void){
 
     char IDCODE_STRING[64];
     sprintf(IDCODE_STRING, "IDCODE = 0x%08lX\r\n", target_idcode);
-    USART_printstr(IDCODE_STRING);
+    USART_print(IDCODE_STRING);
 
     if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
         USART_printstr("Read failed or no device detected\r\n");
@@ -242,9 +244,9 @@ void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits) {
 }
 
 
-// tx is the tdi line
-// rx is the tdo line
+
 // Scans data into and out of the Target's Data Register (DR)
+// this version allows variable length DRs and simultaneous read/write,
 uint32_t JTAG_Scan_DR( uint8_t *tdi_bits, uint8_t *tdo_bits, uint16_t num_bits) {
 
     if(tdo_bits) {
@@ -259,6 +261,22 @@ uint32_t JTAG_Scan_DR( uint8_t *tdi_bits, uint8_t *tdo_bits, uint16_t num_bits) 
     JTAG_Shift_Bit(0, 0); // Capture-DR -> Shift-DR
     current_tap_state = TAP_SHIFT_DR;
 
+
+
+    for (int i = 0; i < num_bits; i++) {
+        // Extract the current bit to send on TDI, if provided, if tdi_bits is NULL, we will just shift in zeros
+        uint8_t tdi_bit = tdi_bits ? get_bit_in_byte_array(tdi_bits, i) : 0;
+        // Set TMS=1 on the very last bit to exit the shift state
+        uint8_t tms_bit = (i == (num_bits - 1)) ? 1 : 0;
+        // send the bit and read the response
+        uint8_t tdo_bit = JTAG_Shift_Bit(tms_bit, tdi_bit);
+
+        // Store the received bit into data_in if provided
+        if (tdo_bits && tdo_bit) {
+            set_bit_in_byte_array(tdo_bits, i, 1);
+        }
+    }
+
     // Shift the bits (LSB first)
     for (int i = 0; i < num_bits; i++) {
         // Extract the current lowest bit to send on TDI
@@ -271,7 +289,7 @@ uint32_t JTAG_Scan_DR( uint8_t *tdi_bits, uint8_t *tdo_bits, uint16_t num_bits) 
         uint8_t tdo_bit = JTAG_Shift_Bit(tms_bit, tdi_bit); 
 
         if (tdo_bit) {
-            data_in |= (1U << i); // Reassemble the received bits
+            data_in |= (1U << i); // Store the incoming bit into the correct position of data_in
         }
     }
 
