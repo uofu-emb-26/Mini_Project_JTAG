@@ -51,52 +51,6 @@ void USART_Init(USART_PAIR pair, uint32_t baud_rate) {
 }
 
 /*
- * Processes USART input, validates it, and executes it as a command if line ends.
- */
-void USART_Tick(uint16_t *key_count, char *input) {
-
-    // If new character is received
-    if ((USART3->ISR & USART_ISR_RXNE) != 0) {
-
-        // Read character from register and store it
-        input[*key_count] = USART3->RDR;
-
-        USART_printc(input[*key_count]);
-
-        // End of command
-        if (input[*key_count] == '\r') {
-            input[*key_count] = '\0'; // Add terminator
-            *key_count = 0;
-            USART_Execute(input);
-        }
-        else (*key_count)++;
-    }
-}
-
-/*
- * Given a complete line of input, executes command or reports invalid.
- */
-void USART_Execute(char *input)
-{
-    if (strcmp(input, "signal") == 0) {
-        USART_println("Sending signal!");
-        USART_println("...");
-        USART_println("Done!");
-    }
-    else if (strcmp(input, "idcode") == 0) {
-        USART_println("Getting IDCODE...");
-        // function call here
-        USART_println("IDCODE: ");
-        USART_printstr("######");
-    }
-    else {
-        USART_println("Invalid command: ");
-        USART_printstr(input);
-    }
-    USART_Prompt();
-}
-
-/*
  * Prints the provided character to terminal.
  */
 void USART_printc(char input)
@@ -131,4 +85,56 @@ void USART_println(const char *input) {
  */
 void USART_Prompt() {
     USART_println(">| ");
+}
+
+/*
+ * Processes USART input, validates it, and executes it as a command if line ends.
+ */
+void USART_Tick(uint16_t *key_count, char *input) {
+
+    // If new character is received
+    if ((USART3->ISR & USART_ISR_RXNE) != 0) {
+
+        // Read character from register and store it
+        input[*key_count] = USART3->RDR;
+
+        USART_printc(input[*key_count]);
+
+        // End of command
+        if (input[*key_count] == '\r') {
+            input[*key_count] = '\0'; // Add terminator
+            *key_count = 0;
+            USART_Execute(input);
+        }
+        else (*key_count)++;
+    }
+}
+
+static const USART_CMD *cmd_list = NULL;
+static uint16_t cmd_count = 0;
+
+/*
+ * Processes and attempts to execute terminal commands.
+ */
+void USART_Execute(char *input)
+{
+    for (uint16_t i = 0; i < cmd_count; i++) {
+        if (strcmp(input, cmd_list[i].name) == 0) {
+            cmd_list[i].function();
+            USART_Prompt();
+            return;
+        }
+    }
+
+    USART_println("Invalid command: ");
+    USART_printstr(input);
+    USART_Prompt();
+}
+
+/*
+ * Binds terminal command strings to functions.
+ */
+void USART_CMD_REG(const USART_CMD *cmds, uint16_t count) {
+    cmd_list = cmds;
+    cmd_count = count;
 }

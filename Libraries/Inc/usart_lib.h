@@ -7,10 +7,9 @@
 
 #include "stm32f0xx_hal.h"
 
-/*
- * Combination of GPIO port, pin, and alternate function.
- * Use only the constant combinations declared below.
- */
+// ------------------------------------------------------------------------------------
+// USART pairs of TX & RX pins, along with their alternate functions.
+
 typedef struct {
     GPIO_TypeDef    *port;
     uint16_t        tx;
@@ -22,6 +21,20 @@ static const USART_PAIR PB10_PB11 = {GPIOB, GPIO_PIN_10, GPIO_PIN_11, GPIO_AF4_U
 static const USART_PAIR PC4_PC5   = {GPIOC, GPIO_PIN_4,  GPIO_PIN_5,  GPIO_AF1_USART3};
 static const USART_PAIR PC10_PC11 = {GPIOC, GPIO_PIN_10, GPIO_PIN_11, GPIO_AF1_USART3};
 static const USART_PAIR PD8_PD9   = {GPIOD, GPIO_PIN_8,  GPIO_PIN_9,  GPIO_AF0_USART3};
+
+typedef void (*USART_CMD_FN)(void);
+
+// ------------------------------------------------------------------------------------
+// Bindings of terminal input strings and executable functions.
+
+typedef struct {
+    const char *name;
+    USART_CMD_FN function;
+} USART_CMD;
+
+void USART_CMD_REG(const USART_CMD *cmds, uint16_t count);
+
+// ------------------------------------------------------------------------------------
 
 void        USART_Init(USART_PAIR pair, uint32_t baud_rate);
 void        USART_Tick(uint16_t *key_count, char *input);

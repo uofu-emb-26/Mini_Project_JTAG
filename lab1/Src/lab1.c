@@ -23,6 +23,26 @@
 
 #define nRST_LOW()   (GPIOC->BSRR = (1U << (4 + 16)))
 
+// ------------------------------------------------------------------------------------
+// USART Command Functions
+
+void cmd_signal(void) {
+  USART_println("Sending signal...");
+  USART_println("Done!");
+};
+
+/*
+ * USART Terminal Command List
+ * 
+ * Pair a string with a function here to allow that function to be called
+ * from the terminal.
+ */
+static const USART_CMD commands[] = {
+  {"signal", cmd_signal},
+};
+
+// ------------------------------------------------------------------------------------
+
 // JTAG TAP State Machine Definitions
 typedef enum {
     TAP_TEST_LOGIC_RESET = 0,
@@ -71,6 +91,7 @@ int main(void){
 
   InitLEDs();
   USART_Init(PB10_PB11, 115200);
+  USART_CMD_REG(commands, sizeof(commands)/sizeof(commands[0]));
 
   JTAG_GPIO_Init();
   HAL_Delay(1000);
