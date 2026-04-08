@@ -22,6 +22,21 @@
 #define nRST_HIGH()  (GPIOC->BSRR = (1U << 4))
 
 #define nRST_LOW()   (GPIOC->BSRR = (1U << (4 + 16)))
+uint32_t JTAG_Read_IDCODE(void);
+
+void milestone_3(){
+  volatile uint32_t target_idcode = JTAG_Read_IDCODE();
+
+    char IDCODE_STRING[64];
+    sprintf(IDCODE_STRING, "IDCODE = 0x%08lX\r\n", target_idcode);
+    USART_printstr(IDCODE_STRING);
+
+    if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
+        USART_println("Read failed or no device detected\r\n");
+    } else {
+        USART_println("Valid IDCODE read\r\n");
+    }
+}
 
 // ------------------------------------------------------------------------------------
 // USART Command Functions
@@ -39,6 +54,7 @@ void cmd_signal(void) {
  */
 static const USART_CMD commands[] = {
   {"signal", cmd_signal},
+  {"milestone_3", milestone_3}
 };
 
 // ------------------------------------------------------------------------------------
@@ -71,7 +87,6 @@ void SystemClock_Config(void);
 void JTAG_GPIO_Init(void);
 void JTAG_Delay(void);
 uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
-uint32_t JTAG_Read_IDCODE(void);
 void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
 uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
 
@@ -98,21 +113,7 @@ int main(void){
 
   while (1)
   {
-    volatile uint32_t target_idcode = JTAG_Read_IDCODE();
-
-    char IDCODE_STRING[64];
-    sprintf(IDCODE_STRING, "IDCODE = 0x%08lX\r\n", target_idcode);
-    USART_printstr(IDCODE_STRING);
-
-    if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
-        USART_println("Read failed or no device detected\r\n");
-    } else {
-        USART_println("Valid IDCODE read\r\n");
-    }
-
-    // Add a long delay to easily capture one full read on the logic analyzer
-    HAL_Delay(1000);
-}
+  }
 }
 
 void JTAG_Target_Reset(void)
@@ -210,13 +211,11 @@ void JTAG_Reset_TAP(void) {
 uint32_t JTAG_Read_IDCODE(void) {
 
     nRST_LOW();
-    HAL_Delay(20);
 
     JTAG_Reset_TAP();
     uint32_t idcode = JTAG_Scan_DR(0x00000000, 32);
 
     nRST_HIGH();
-    HAL_Delay(20);
 
     return idcode;
 }
