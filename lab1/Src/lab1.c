@@ -33,7 +33,7 @@ uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
 uint32_t JTAG_Read_IDCODE(void);
 uint32_t JTAG_Read_STM32F1_IDCODE(void);
 void cmd_idcode(void);
-void cmd_signal(void);
+void cmd_example(void);
 
 // ------------------------------------------------------------------------------------
 /*
@@ -43,8 +43,8 @@ void cmd_signal(void);
  * from the terminal.
  */
 static const USART_CMD commands[] = {
-  {"signal", cmd_signal},
-  {"idcode", cmd_idcode}
+  {"example", cmd_example},
+  {"idcode", cmd_idcode},
 };
 
 // ------------------------------------------------------------------------------------
@@ -264,9 +264,9 @@ uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits) {
     return data_in;
 }
 
-void cmd_signal(void) {
-  USART_println("Sending signal...");
-  USART_println("Done!");
+void cmd_example(void) {
+  USART_println("I'm an example function.");
+  USART_println("Thank you for calling me!");
 };
 
 void cmd_idcode(void) {
