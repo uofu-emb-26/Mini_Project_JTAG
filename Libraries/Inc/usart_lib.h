@@ -30,6 +30,7 @@ typedef void (*USART_CMD_FN)(void);
 typedef struct {
     const char *name;
     USART_CMD_FN function;
+    const char *description;
 } USART_CMD;
 
 void USART_CMD_REG(const USART_CMD *cmds, uint16_t count);
@@ -43,5 +44,6 @@ void        USART_printc(char input);
 void        USART_printstr(const char *input);
 void        USART_println(const char *input);
 void        USART_Prompt(void);
+void        USART_CMD_HELP(void);
 
 #endif

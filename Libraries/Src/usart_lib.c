@@ -138,3 +138,13 @@ void USART_CMD_REG(const USART_CMD *cmds, uint16_t count) {
     cmd_list = cmds;
     cmd_count = count;
 }
+
+void USART_CMD_HELP() {
+    for (uint16_t i = 0; i < cmd_count; i++) {
+        USART_println(cmd_list[i].name);
+        USART_printstr(" - ");
+        USART_printstr(cmd_list[i].description);
+    }
+
+    USART_Prompt();
+}
