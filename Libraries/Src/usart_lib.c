@@ -96,17 +96,29 @@ void USART_Tick(uint16_t *key_count, char *input) {
     if ((USART3->ISR & USART_ISR_RXNE) != 0) {
 
         // Read character from register and store it
-        input[*key_count] = USART3->RDR;
+        char new_char = USART3 -> RDR;
 
-        USART_printc(input[*key_count]);
-
-        // End of command
-        if (input[*key_count] == '\r') {
-            input[*key_count] = '\0'; // Add terminator
-            *key_count = 0;
-            USART_Execute(input);
+        // Backspace case
+        if (new_char == 0x7f) {
+            // Remove last char from string
+            input[*key_count] = '\0';
+            (*key_count)--;
+            
+            // Remove last char from terminal
+            USART_printstr("\b \b");
         }
-        else (*key_count)++;
+        else {
+            input[*key_count] = new_char;
+            USART_printc(new_char);
+
+            // Check for end of command
+            if (new_char == '\r') {
+                input[*key_count] = '\0'; // Add terminator
+                *key_count = 0;
+                USART_Execute(input);
+            }
+            else (*key_count)++;
+        }
     }
 }
 
@@ -145,6 +157,4 @@ void USART_CMD_HELP() {
         USART_printstr(" - ");
         USART_printstr(cmd_list[i].description);
     }
-
-    USART_Prompt();
 }
