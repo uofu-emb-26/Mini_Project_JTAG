@@ -356,7 +356,7 @@ void JTAG_Blink_F103_LED(void) {
     USART_println("\r\n[JTAG] EXTEST Hijack Successful. Blinking PC13...");
     USART_println("(Press the physical Reset button on the Master board to stop)");
 
-    // 5. The Puppet Loop
+    // The Control Loop
     while(1) {
         // Toggle Bit 0 of Byte 27 (Cell 215 / PC13 Data)
         bsr_data[27] ^= (1 << 0);
