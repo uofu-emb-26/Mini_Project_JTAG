@@ -341,11 +341,21 @@ static uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index) {
     return (array[byte_index] >> bit_position) & 1U;
 }
 
+static void toggle_bit_in_byte_array(uint8_t *array, uint32_t bit_index){
+    uint8_t flippedBit = !get_bit_in_byte_array(array, bit_index);
+    set_bit_in_byte_array(array, bit_index, flippedBit);
+}
+
 void JTAG_Blink_F103_LED(void) {
+    const uint8_t controlBit       = 168;
+    const uint8_t outputBit        = 167;
+    const uint8_t inputBit         = 166;
+    const uint8_t boundryBitLength = 232;
+
     JTAG_Reset_TAP();
 
-    // 30 bytes is enough to hold the 233 required bits
-    uint8_t bsr_data[(233+7)/8];
+    // 30 bytes is enough to hold the required bits
+    uint8_t bsr_data[(boundryBitLength+7)/8];
 
     // Init to Safe State
     // Fills the array with 1s. Safely disables all other pins on the chip.
@@ -354,16 +364,15 @@ void JTAG_Blink_F103_LED(void) {
     }
 
     // Configure PC13
-    // Clear Bit 1 of Byte 27 (Cell 216). This connects PC13 to the output driver!
-    // control bit
-    // bsr_data[23] &= ~(1 << 5); 
-    set_bit_in_byte_array(bsr_data, 168, 1);
+    // This connects PC13 to the output driver!
+    // Control bit to high
+    set_bit_in_byte_array(bsr_data, controlBit, 1);
 
     // Preload
     // IR Scan 0x2F: Cortex DP = BYPASS (0xF), Boundary Scan = SAMPLE/PRELOAD (0x02)
     JTAG_Scan_IR(0x2F, 9);
     // Push the safe data + PC13 configuration into the BSR
-    JTAG_Scan_DR_Array(bsr_data, NULL, 233);
+    JTAG_Scan_DR_Array(bsr_data, NULL, boundryBitLength);
 
     // Hijack
     // IR Scan 0x0F: Cortex DP = BYPASS (0xF), Boundary Scan = EXTEST (0x00)
@@ -372,31 +381,21 @@ void JTAG_Blink_F103_LED(void) {
     USART_println("\r\n[JTAG] EXTEST Hijack Successful. Blinking PC13...");
     USART_println("(Press the physical Reset button on the Master board to stop)");
 
-    //PCA at 189 is control, 188 is output, 187 is input bit
+    // Output bit
+    set_bit_in_byte_array(bsr_data, outputBit, 0);
 
-    //Control bit to high 
-    // bsr_data[23] |= (1 << 5); 
-    // set_bit_in_byte_array(bsr_data, 189, 1);
-
-    //OUTPUT bit
-    //bsr_data[23] |= (1 << 4);
-    set_bit_in_byte_array(bsr_data, 167, 0);
-
-    //INPUT bit
-    // bsr_data[23] |= (1 << 3);
-    set_bit_in_byte_array(bsr_data, 166, 1);
+    // Input bit
+    set_bit_in_byte_array(bsr_data, inputBit, 1);
 
     // The Control Loop
     while(1) {
-        // Toggle Bit 0 of Byte 27 (Cell 215 / PC13 Data)
-        // bsr_data[23] ^= (1 << 4);
-        set_bit_in_byte_array(bsr_data, 167, 0);
+        // toggle output bit
+        toggle_bit_in_byte_array(bsr_data, outputBit);
         
         // Shift the new array into the chip to change the voltage
-        JTAG_Scan_DR_Array(bsr_data, NULL, 233);
+        JTAG_Scan_DR_Array(bsr_data, NULL, boundryBitLength);
         
         HAL_Delay(200); 
-        //__NOP();
     }
 }
 
