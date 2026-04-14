@@ -24,6 +24,7 @@
 #define nRST_LOW()   (GPIOC->BSRR = (1U << (4 + 16)))
 
 // Function Declaration
+
 void SystemClock_Config(void);
 void JTAG_GPIO_Init(void);
 void JTAG_Delay(void);
@@ -34,6 +35,7 @@ uint32_t JTAG_Read_IDCODE(void);
 uint32_t JTAG_Read_STM32F1_IDCODE(void);
 void cmd_idcode(void);
 void cmd_example(void);
+void cmd_help(void);
 void cmd_blink(void);
 void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits);
 
@@ -45,9 +47,9 @@ void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits);
  * from the terminal.
  */
 static const USART_CMD commands[] = {
-  {"example", cmd_example},
-  {"idcode", cmd_idcode},
-  {"blink", cmd_blink}
+  {"help",    USART_CMD_HELP, "List all terminal commands."},
+  {"idcode",  cmd_idcode,     "Retrieve IDCODE from connected device."},
+  {"blink", cmd_blink,        "Blink the LED on target board"}
 };
 
 // ------------------------------------------------------------------------------------
@@ -278,22 +280,17 @@ void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits) 
     JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
 }
 
-void cmd_example(void) {
-  USART_println("I'm an example function.");
-  USART_println("Thank you for calling me!");
-};
-
 void cmd_idcode(void) {
   volatile uint32_t target_idcode = JTAG_Read_STM32F1_IDCODE();
 
     char IDCODE_STRING[64];
-    sprintf(IDCODE_STRING, "IDCODE = 0x%08lX\r\n", target_idcode);
-    USART_printstr(IDCODE_STRING);
+    sprintf(IDCODE_STRING, "IDCODE = 0x%08lX", target_idcode);
+    USART_println(IDCODE_STRING);
 
     if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
-        USART_println("Read failed or no device detected\r\n");
+        USART_println("Read failed or no device detected.");
     } else {
-        USART_println("Valid IDCODE read\r\n");
+        USART_println("Valid IDCODE read.");
     }
 }
 

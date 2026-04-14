@@ -96,17 +96,29 @@ void USART_Tick(uint16_t *key_count, char *input) {
     if ((USART3->ISR & USART_ISR_RXNE) != 0) {
 
         // Read character from register and store it
-        input[*key_count] = USART3->RDR;
+        char new_char = USART3 -> RDR;
 
-        USART_printc(input[*key_count]);
-
-        // End of command
-        if (input[*key_count] == '\r') {
-            input[*key_count] = '\0'; // Add terminator
-            *key_count = 0;
-            USART_Execute(input);
+        // Backspace case
+        if (new_char == 0x7f) {
+            // Remove last char from string
+            input[*key_count] = '\0';
+            (*key_count)--;
+            
+            // Remove last char from terminal
+            USART_printstr("\b \b");
         }
-        else (*key_count)++;
+        else {
+            input[*key_count] = new_char;
+            USART_printc(new_char);
+
+            // Check for end of command
+            if (new_char == '\r') {
+                input[*key_count] = '\0'; // Add terminator
+                *key_count = 0;
+                USART_Execute(input);
+            }
+            else (*key_count)++;
+        }
     }
 }
 
@@ -119,7 +131,7 @@ static uint16_t cmd_count = 0;
 void USART_Execute(char *input)
 {
     for (uint16_t i = 0; i < cmd_count; i++) {
-        if (strcmp(input, cmd_list[i].name) == 0) {
+        if (strcmp(input, cmd_list[i].name) == 0) { // Valid command
             cmd_list[i].function();
             USART_Prompt();
             return;
@@ -137,4 +149,12 @@ void USART_Execute(char *input)
 void USART_CMD_REG(const USART_CMD *cmds, uint16_t count) {
     cmd_list = cmds;
     cmd_count = count;
+}
+
+void USART_CMD_HELP() {
+    for (uint16_t i = 0; i < cmd_count; i++) {
+        USART_println(cmd_list[i].name);
+        USART_printstr(" - ");
+        USART_printstr(cmd_list[i].description);
+    }
 }
