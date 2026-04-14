@@ -25,19 +25,18 @@
 
 // Function Declaration
 
-void SystemClock_Config(void);
-void JTAG_GPIO_Init(void);
-void JTAG_Delay(void);
-uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
-void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
+void     SystemClock_Config(void);
+void     JTAG_GPIO_Init(void);
+void     JTAG_Delay(void);
+uint8_t  JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
+void     JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
 uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
 uint32_t JTAG_Read_IDCODE(void);
 uint32_t JTAG_Read_STM32F1_IDCODE(void);
-void cmd_idcode(void);
-void cmd_example(void);
-void cmd_help(void);
-void cmd_blink(void);
-void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits);
+void     cmd_idcode(void);
+void     cmd_help(void);
+void     cmd_blink(void);
+void     JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits);
 
 // ------------------------------------------------------------------------------------
 /*
@@ -49,7 +48,7 @@ void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits);
 static const USART_CMD commands[] = {
   {"help",    USART_CMD_HELP, "List all terminal commands."},
   {"idcode",  cmd_idcode,     "Retrieve IDCODE from connected device."},
-  {"blink", cmd_blink,        "Blink the LED on target board"}
+  {"blink",   cmd_blink,      "Blink the LED on target board"},
 };
 
 // ------------------------------------------------------------------------------------

@@ -3,6 +3,7 @@
 #include <stm32f0xx_hal_gpio.h>
 #include <string.h>
 #include <assert.h>
+#include <stdio.h>
 #include "usart_lib.h"
 #include "gpio_lib.h"
 
@@ -147,14 +148,17 @@ void USART_Execute(char *input)
  * Binds terminal command strings to functions.
  */
 void USART_CMD_REG(const USART_CMD *cmds, uint16_t count) {
-    cmd_list = cmds;
+    cmd_list  = cmds;
     cmd_count = count;
 }
 
 void USART_CMD_HELP() {
+    USART_println("Command - Description");
+    USART_println("=====================");
+
     for (uint16_t i = 0; i < cmd_count; i++) {
-        USART_println(cmd_list[i].name);
-        USART_printstr(" - ");
-        USART_printstr(cmd_list[i].description);
+        char cmd_str[100];
+        sprintf(cmd_str, "%-7s - %s", cmd_list[i].name, cmd_list[i].description);
+        USART_println(cmd_str);
     }
 }
