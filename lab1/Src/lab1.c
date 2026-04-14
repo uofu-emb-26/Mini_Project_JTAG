@@ -264,17 +264,12 @@ uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits) {
     return data_in;
 }
 
-void cmd_example(void) {
-  USART_println("I'm an example function.");
-  USART_println("Thank you for calling me!");
-};
-
 void cmd_idcode(void) {
   volatile uint32_t target_idcode = JTAG_Read_STM32F1_IDCODE();
 
     char IDCODE_STRING[64];
     sprintf(IDCODE_STRING, "IDCODE = 0x%08lX", target_idcode);
-    USART_printstr(IDCODE_STRING);
+    USART_println(IDCODE_STRING);
 
     if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
         USART_println("Read failed or no device detected.");
