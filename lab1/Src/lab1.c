@@ -34,6 +34,8 @@ uint32_t JTAG_Read_IDCODE(void);
 uint32_t JTAG_Read_STM32F1_IDCODE(void);
 void cmd_idcode(void);
 void cmd_example(void);
+void cmd_blink(void);
+void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits);
 
 // ------------------------------------------------------------------------------------
 /*
@@ -345,7 +347,7 @@ void JTAG_Blink_F103_LED(void) {
     // IR Scan 0x2F: Cortex DP = BYPASS (0xF), Boundary Scan = SAMPLE/PRELOAD (0x02)
     JTAG_Scan_IR(0x2F, 9);
     // Push the safe data + PC13 configuration into the BSR
-    JTAG_Scan_DR(bsr_data, NULL, 233);
+    JTAG_Scan_DR_Array(bsr_data, NULL, 233);
 
     // Hijack
     // IR Scan 0x0F: Cortex DP = BYPASS (0xF), Boundary Scan = EXTEST (0x00)
@@ -360,7 +362,7 @@ void JTAG_Blink_F103_LED(void) {
         bsr_data[27] ^= (1 << 0);
         
         // Shift the new array into the chip to change the voltage
-        JTAG_Scan_DR(bsr_data, NULL, 233);
+        JTAG_Scan_DR_Array(bsr_data, NULL, 233);
         
         HAL_Delay(500); 
     }
