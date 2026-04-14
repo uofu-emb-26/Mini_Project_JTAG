@@ -322,13 +322,31 @@ uint32_t JTAG_Read_STM32F1_IDCODE(void) {
     JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
 
     return idcode;
-  }
+}
+
+static void set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value) {
+    uint32_t byte_index = bit_index / 8;
+    uint32_t bit_position = bit_index % 8;
+
+    if (value) {
+        array[byte_index] |= (1U << bit_position);
+    } else {
+        array[byte_index] &= ~(1U << bit_position);
+    }
+}
+
+static uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index) {
+    uint32_t byte_index = bit_index / 8;
+    uint32_t bit_position = bit_index % 8;
+
+    return (array[byte_index] >> bit_position) & 1U;
+}
 
 void JTAG_Blink_F103_LED(void) {
     JTAG_Reset_TAP();
 
     // 30 bytes is enough to hold the 233 required bits
-    uint8_t bsr_data[30];
+    uint8_t bsr_data[(233+7)/8];
 
     // Init to Safe State
     // Fills the array with 1s. Safely disables all other pins on the chip.
@@ -338,7 +356,9 @@ void JTAG_Blink_F103_LED(void) {
 
     // Configure PC13
     // Clear Bit 1 of Byte 27 (Cell 216). This connects PC13 to the output driver!
-    bsr_data[27] &= ~(1 << 1); 
+    // control bit
+    // bsr_data[23] &= ~(1 << 5); 
+    set_bit_in_byte_array(bsr_data, 168, 1);
 
     // Preload
     // IR Scan 0x2F: Cortex DP = BYPASS (0xF), Boundary Scan = SAMPLE/PRELOAD (0x02)
@@ -353,16 +373,42 @@ void JTAG_Blink_F103_LED(void) {
     USART_println("\r\n[JTAG] EXTEST Hijack Successful. Blinking PC13...");
     USART_println("(Press the physical Reset button on the Master board to stop)");
 
+    //PCA at 189 is control, 188 is output, 187 is input bit
+
+    //Control bit to high 
+    // bsr_data[23] |= (1 << 5); 
+    // set_bit_in_byte_array(bsr_data, 189, 1);
+
+    //OUTPUT bit
+    //bsr_data[23] |= (1 << 4);
+    set_bit_in_byte_array(bsr_data, 167, 0);
+
+    //INPUT bit
+    // bsr_data[23] |= (1 << 3);
+    set_bit_in_byte_array(bsr_data, 166, 1);
+
     // The Control Loop
     while(1) {
         // Toggle Bit 0 of Byte 27 (Cell 215 / PC13 Data)
-        bsr_data[27] ^= (1 << 0);
+        // bsr_data[23] ^= (1 << 4);
+        set_bit_in_byte_array(bsr_data, 167, 0);
         
         // Shift the new array into the chip to change the voltage
         JTAG_Scan_DR_Array(bsr_data, NULL, 233);
         
-        HAL_Delay(500); 
+        HAL_Delay(200); 
+        //__NOP();
     }
+}
+
+void JTAG_Control_PC13()
+{
+  //controls LED
+  uint8_t exTest = 0b00000;
+
+  JTAG_Scan_IR(exTest, 5);
+
+  // JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
 }
 
 void cmd_blink(void) {
