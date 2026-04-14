@@ -45,6 +45,7 @@ void cmd_example(void);
 static const USART_CMD commands[] = {
   {"example", cmd_example},
   {"idcode", cmd_idcode},
+  {"blink", cmd_blink}
 };
 
 // ------------------------------------------------------------------------------------
@@ -230,38 +231,38 @@ void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits) {
 }
 
 // Scans data into and out of the Target's Data Register (DR)
-uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits) {
-    uint32_t data_in = 0;
+// Updated scan function to handle array
+uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t *data_in, uint8_t num_bits) {
+  // Navigate from Idle to Shift-DR
+  JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
+  JTAG_Shift_Bit(0, 0); // Select-DR-Scan -> Capture-DR
+  JTAG_Shift_Bit(0, 0); // Capture-DR -> Shift-DR
 
-    // Navigate from Idle to Shift-DR
-    JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
-    JTAG_Shift_Bit(0, 0); // Select-DR-Scan -> Capture-DR
-    JTAG_Shift_Bit(0, 0); // Capture-DR -> Shift-DR
-    current_tap_state = TAP_SHIFT_DR;
+  // Clear the input array if provided
+    if (data_in != NULL) {
+        for (int i = 0; i < (num_bits / 8) + 1; i++) data_in[i] = 0;
+    }
 
-    // Shift the bits (LSB first)
-    for (int i = 0; i < num_bits; i++) {
-        // Extract the current lowest bit to send on TDI
-        uint8_t tdi_bit = (data_out >> i) & 1;
+    for (uint16_t i = 0; i < num_bits; i++) {
+        uint16_t byte_idx = i / 8;
+        uint8_t bit_idx = i % 8;
 
-        // CRITICAL: Set TMS=1 on the very last bit
-        uint8_t tms_bit = (i == (num_bits - 1)) ? 1 : 0;
+        // Extract the bit to send
+        uint8_t tdi_bit = (data_out[byte_idx] >> bit_idx) & 1;
+        
+        // Exit shift on the very last bit
+        uint8_t tms_bit = (i == (num_bits - 1)) ? 1 : 0; 
+        
+        uint8_t tdo_bit = JTAG_Shift_Bit(tms_bit, tdi_bit);
 
-        // Shift it and read what the target is saying at the same time
-        uint8_t tdo_bit = JTAG_Shift_Bit(tms_bit, tdi_bit); 
-
-        if (tdo_bit) {
-            data_in |= (1U << i); // Reassemble the received bits
+        // Store the received bit
+        if (data_in != NULL && tdo_bit) {
+            data_in[byte_idx] |= (1U << bit_idx);
         }
     }
 
-    // Navigate from Exit1-DR back to Idle
-    current_tap_state = TAP_EXIT1_DR;
     JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
     JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
-    current_tap_state = TAP_RUN_TEST_IDLE;
-
-    return data_in;
 }
 
 void cmd_example(void) {
@@ -312,6 +313,52 @@ uint32_t JTAG_Read_STM32F1_IDCODE(void) {
 
     return idcode;
   }
+
+void JTAG_Blink_F103_LED(void) {
+    JTAG_Reset_TAP();
+
+    // 30 bytes is enough to hold the 233 required bits
+    uint8_t bsr_data[30];
+
+    // Init to Safe State
+    // Fills the array with 1s. Safely disables all other pins on the chip.
+    for (int i = 0; i < 30; i++) {
+        bsr_data[i] = 0xFF;
+    }
+
+    // Configure PC13
+    // Clear Bit 1 of Byte 27 (Cell 216). This connects PC13 to the output driver!
+    bsr_data[27] &= ~(1 << 1); 
+
+    // Preload
+    // IR Scan 0x2F: Cortex DP = BYPASS (0xF), Boundary Scan = SAMPLE/PRELOAD (0x02)
+    JTAG_Scan_IR(0x2F, 9);
+    // Push the safe data + PC13 configuration into the BSR
+    JTAG_Scan_DR(bsr_data, NULL, 233);
+
+    // Hijack
+    // IR Scan 0x0F: Cortex DP = BYPASS (0xF), Boundary Scan = EXTEST (0x00)
+    JTAG_Scan_IR(0x0F, 9);
+
+    USART_println("\r\n[JTAG] EXTEST Hijack Successful. Blinking PC13...");
+    USART_println("(Press the physical Reset button on the Master board to stop)");
+
+    // 5. The Puppet Loop
+    while(1) {
+        // Toggle Bit 0 of Byte 27 (Cell 215 / PC13 Data)
+        bsr_data[27] ^= (1 << 0);
+        
+        // Shift the new array into the chip to change the voltage
+        JTAG_Scan_DR(bsr_data, NULL, 233);
+        
+        HAL_Delay(500); 
+    }
+}
+
+void cmd_blink(void) {
+    USART_println("Initiating Boundary Scan Takeover...");
+    JTAG_Blink_F103_LED();
+}
 
 /**
   * @brief System Clock Configuration
