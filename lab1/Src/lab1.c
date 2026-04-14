@@ -231,14 +231,31 @@ void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits) {
 }
 
 // Scans data into and out of the Target's Data Register (DR)
-// Updated scan function to handle array
-uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t *data_in, uint8_t num_bits) {
-  // Navigate from Idle to Shift-DR
+uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits) {
+  uint32_t data_in = 0;
   JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
   JTAG_Shift_Bit(0, 0); // Select-DR-Scan -> Capture-DR
   JTAG_Shift_Bit(0, 0); // Capture-DR -> Shift-DR
 
-  // Clear the input array if provided
+    for (int i = 0; i < num_bits; i++) {
+        uint8_t tdi_bit = (data_out >> i) & 1;
+        uint8_t tms_bit = (i == (num_bits - 1)) ? 1 : 0; 
+        uint8_t tdo_bit = JTAG_Shift_Bit(tms_bit, tdi_bit); 
+        if (tdo_bit) {
+            data_in |= (1U << i); 
+        }
+    }
+    JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
+    JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
+    return data_in;
+}
+
+// Scan DR for array
+void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits) {
+    JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
+    JTAG_Shift_Bit(0, 0); // Select-DR-Scan -> Capture-DR
+    JTAG_Shift_Bit(0, 0); // Capture-DR -> Shift-DR
+
     if (data_in != NULL) {
         for (int i = 0; i < (num_bits / 8) + 1; i++) data_in[i] = 0;
     }
@@ -247,20 +264,14 @@ uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t *data_in, uint8_t num_bits) {
         uint16_t byte_idx = i / 8;
         uint8_t bit_idx = i % 8;
 
-        // Extract the bit to send
         uint8_t tdi_bit = (data_out[byte_idx] >> bit_idx) & 1;
-        
-        // Exit shift on the very last bit
         uint8_t tms_bit = (i == (num_bits - 1)) ? 1 : 0; 
-        
         uint8_t tdo_bit = JTAG_Shift_Bit(tms_bit, tdi_bit);
 
-        // Store the received bit
         if (data_in != NULL && tdo_bit) {
             data_in[byte_idx] |= (1U << bit_idx);
         }
     }
-
     JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
     JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
 }
