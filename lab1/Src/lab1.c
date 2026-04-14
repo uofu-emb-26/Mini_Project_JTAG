@@ -273,13 +273,13 @@ void cmd_idcode(void) {
   volatile uint32_t target_idcode = JTAG_Read_STM32F1_IDCODE();
 
     char IDCODE_STRING[64];
-    sprintf(IDCODE_STRING, "IDCODE = 0x%08lX\r\n", target_idcode);
+    sprintf(IDCODE_STRING, "IDCODE = 0x%08lX", target_idcode);
     USART_printstr(IDCODE_STRING);
 
     if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
-        USART_println("Read failed or no device detected\r\n");
+        USART_println("Read failed or no device detected.");
     } else {
-        USART_println("Valid IDCODE read\r\n");
+        USART_println("Valid IDCODE read.");
     }
 }
 
