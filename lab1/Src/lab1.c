@@ -4,6 +4,7 @@
 #include "gpio_lib.h"
 #include "usart_lib.h"
 #include <stdio.h>
+#include <string.h>
 
 // PC0: TCK, PC5: TMS, PC6: TDI, PC7: TDO, PC4: nRST
 #define TCK_HIGH()  (GPIOC->BSRR = (1U << 0))
@@ -260,7 +261,7 @@ void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits) 
     JTAG_Shift_Bit(0, 0); // Capture-DR -> Shift-DR
 
     if (data_in != NULL) {
-        for (int i = 0; i < (num_bits / 8) + 1; i++) data_in[i] = 0;
+        memset(data_in, 0, (num_bits + 7) / 8);
     }
 
     for (uint16_t i = 0; i < num_bits; i++) {
@@ -275,6 +276,7 @@ void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits) 
             data_in[byte_idx] |= (1U << bit_idx);
         }
     }
+    
     JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
     JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
 }
@@ -347,10 +349,12 @@ static void toggle_bit_in_byte_array(uint8_t *array, uint32_t bit_index){
 }
 
 void JTAG_Blink_F103_LED(void) {
-    const uint8_t controlBit       = 168;
-    const uint8_t outputBit        = 167;
-    const uint8_t inputBit         = 166;
-    const uint8_t boundryBitLength = 232;
+    const uint8_t controlBit       = 159; //159
+    const uint8_t outputBit        = 158; //158
+    const uint8_t inputBit         = 157; //157
+    const uint8_t boundryBitLength = 232; //
+    const uint8_t controlHigh      = 0;
+    const uint8_t controlLow       = 1;
 
     JTAG_Reset_TAP();
 
@@ -359,54 +363,73 @@ void JTAG_Blink_F103_LED(void) {
 
     // Init to Safe State
     // Fills the array with 1s. Safely disables all other pins on the chip.
-    for (int i = 0; i < 30; i++) {
-        bsr_data[i] = 0xFF;
+    for (int i = 0; i < sizeof(bsr_data); i++) {
+        bsr_data[i] = 0x00;
     }
+
+    
 
     // Configure PC13
     // This connects PC13 to the output driver!
     // Control bit to high
-    set_bit_in_byte_array(bsr_data, controlBit, 1);
-
-    // Preload
-    // IR Scan 0x2F: Cortex DP = BYPASS (0xF), Boundary Scan = SAMPLE/PRELOAD (0x02)
-    JTAG_Scan_IR(0x2F, 9);
-    // Push the safe data + PC13 configuration into the BSR
-    JTAG_Scan_DR_Array(bsr_data, NULL, boundryBitLength);
-
-    // Hijack
-    // IR Scan 0x0F: Cortex DP = BYPASS (0xF), Boundary Scan = EXTEST (0x00)
-    JTAG_Scan_IR(0x0F, 9);
+    set_bit_in_byte_array(bsr_data, controlBit, controlHigh);
 
     USART_println("\r\n[JTAG] EXTEST Hijack Successful. Blinking PC13...");
     USART_println("(Press the physical Reset button on the Master board to stop)");
 
     // Output bit
+    set_bit_in_byte_array(bsr_data, outputBit, 1);
+
+    uint8_t captureData[29];
+
     set_bit_in_byte_array(bsr_data, outputBit, 0);
 
-    // Input bit
-    set_bit_in_byte_array(bsr_data, inputBit, 1);
+    set_bit_in_byte_array(bsr_data, controlBit, controlLow);
 
+    // Hijack
+    // IR Scan 0x0F: Cortex DP = EXTEST (0x0F), Boundary Scan = EXTEST (0x00)
+    JTAG_Scan_IR(0x00, 9);
+
+    JTAG_Scan_DR_Array(bsr_data, NULL, boundryBitLength);
+
+    // Input bit
+    //set_bit_in_byte_array(bsr_data, inputBit, 1);
+
+    // Preload
+    // IR Scan 0x2F: Cortex DP = BYPASS (0x2F), Boundary Scan = SAMPLE/PRELOAD (0x02)
+    JTAG_Scan_IR(0b00010, 9);
+
+    
+
+    // Push the safe data + PC13 configuration into the BSR
+    JTAG_Scan_DR_Array(bsr_data, NULL, boundryBitLength);
+
+    
+    
+
+     char outStr[256];
     // The Control Loop
     while(1) {
+        //USART_println("testin");  
         // toggle output bit
-        toggle_bit_in_byte_array(bsr_data, outputBit);
-        
+        //toggle_bit_in_byte_array(bsr_data, outputBit);
+        // USART_println("testin");      
         // Shift the new array into the chip to change the voltage
-        JTAG_Scan_DR_Array(bsr_data, NULL, boundryBitLength);
+        JTAG_Scan_DR_Array(bsr_data, captureData, boundryBitLength);
+        //USART_println("testin");
         
-        HAL_Delay(200); 
+        //HAL_Delay(200); 
+
+       
+        uint16_t value = *captureData & 0x01FF;
+        for (int i = 28; i >= 0; i--) {
+           outStr[8 - i] = (value & (1 << i)) ? '1' : '0';
+        }
+        outStr[9] = '\0'; // Null-terminate the string
+
+        sprintf(outStr, "Capture Data: %u", captureData);
+        USART_println(outStr);
     }
-}
-
-void JTAG_Control_PC13()
-{
-  //controls LED
-  uint8_t exTest = 0b00000;
-
-  JTAG_Scan_IR(exTest, 5);
-
-  // JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
 }
 
 void cmd_blink(void) {
