@@ -4,6 +4,7 @@
 #include <string.h>
 #include <assert.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include "usart_lib.h"
 #include "gpio_lib.h"
 
@@ -79,6 +80,24 @@ void USART_printstr(const char *input)
 void USART_println(const char *input) {
     USART_printstr("\r\n");
     USART_printstr(input);
+}
+
+/*
+ * Prints formatted string to terminal. 
+
+ * Parameters:
+ * - format  : Literal text and format specifiers.
+ * - ...     : Data to fill format specifiers.
+ */
+void USART_printf(const char *format, ...) {
+    va_list args;
+    char output[256];
+
+    va_start(args, format);
+    vsnprintf(output, sizeof(output), format, args);
+    va_end(args);
+
+    USART_println(output);
 }
 
 /*

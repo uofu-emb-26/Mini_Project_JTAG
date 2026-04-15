@@ -43,6 +43,7 @@ void        USART_Execute(char *input);
 void        USART_printc(char input);
 void        USART_printstr(const char *input);
 void        USART_println(const char *input);
+void        USART_printf(const char *format, ...);
 void        USART_Prompt(void);
 void        USART_CMD_HELP(void);
 
