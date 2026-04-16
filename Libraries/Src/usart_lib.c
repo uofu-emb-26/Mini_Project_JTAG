@@ -120,12 +120,14 @@ void USART_Tick(uint16_t *key_count, char *input) {
 
         // Backspace case
         if (new_char == 0x7f) {
-            // Remove last char from string
-            input[*key_count] = '\0';
-            (*key_count)--;
-            
-            // Remove last char from terminal
-            USART_printstr("\b \b");
+            if ((*key_count) > 0) { // Ignore backspace at prompt start
+                // Remove last char from string
+                input[*key_count] = '\0';
+                (*key_count)--;
+                
+                // Remove last char from terminal
+                USART_printstr("\b \b");
+            }
         }
         else {
             input[*key_count] = new_char;
