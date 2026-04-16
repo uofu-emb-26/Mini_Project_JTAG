@@ -358,12 +358,11 @@ void JTAG_Blink_F103_LED(void) {
     const uint8_t outputBit  = 159;   // PB0 output
     const uint16_t bsrLen    = 233;
 
-    uint8_t bsr_data[(232 + 7) / 8];
+    uint8_t bsr_data[((bsrLen - 1) + 7) / 8];
 
     memset(bsr_data, 0xFF, sizeof(bsr_data));   // safe state
 
     nRST_LOW();
-    //JTRST_HIGH();
     JTAG_Reset_TAP();
 
     set_bit_in_byte_array(bsr_data, controlBit, 0);  // enable
@@ -375,47 +374,44 @@ void JTAG_Blink_F103_LED(void) {
 
     JTAG_Scan_IR(0x0F, 9);                           // EXTEST
     JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);      // apply HIGH 
-    //HAL_Delay(1000);
 
-uint8_t rd_data[(232 + 7) / 8];
+    uint8_t rd_data[((bsrLen - 1) + 7) / 8];
 
-while (1) {
+    while (1) {
+        // Drive LOW, then read it back
+        set_bit_in_byte_array(bsr_data, outputBit, 0);
+        JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply LOW
+        JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // NOW capture settled input
 
-     // Drive LOW, then read it back
-    set_bit_in_byte_array(bsr_data, outputBit, 0);
-    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply LOW
-    JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // NOW capture settled input
+        uint8_t pb0_in_low = get_bit_in_byte_array(rd_data, 158); // input bit
+        char msg1[64];
+        sprintf(msg1, "PB0 input after LOW applied = %u", pb0_in_low);
+        USART_println(msg1);
 
-    uint8_t pb0_in_low = get_bit_in_byte_array(rd_data, 158);
-    char msg1[64];
-     sprintf(msg1, "PB0 input after LOW applied = %u", pb0_in_low);
-     USART_println(msg1);
+        for (int i = 120; i < 200; i++) {
+            uint8_t val = get_bit_in_byte_array(rd_data, i);
+            char msg[64];
+            sprintf(msg, "bit %d = %u", i, val);
+            USART_println(msg);
+        }
 
-         for (int i = 120; i < 200; i++) {
-    uint8_t val = get_bit_in_byte_array(rd_data, i);
-    char msg[64];
-    sprintf(msg, "bit %d = %u", i, val);
-    USART_println(msg);
-}
+        // Drive HIGH, then read it back
+        set_bit_in_byte_array(bsr_data, outputBit, 1);
+        JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply HIGH
+        JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // sample HIGH
 
+        uint8_t pb0_in_high = get_bit_in_byte_array(rd_data, 157);
+        char msg2[64];
+        sprintf(msg2, "PB0 input after HIGH applied = %u", pb0_in_high);
+        USART_println(msg2);
 
-    // Drive HIGH, then read it back
-    set_bit_in_byte_array(bsr_data, outputBit, 1);
-    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply HIGH
-    JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // sample HIGH
-
-    uint8_t pb0_in_high = get_bit_in_byte_array(rd_data, 157);
-    char msg2[64];
-    sprintf(msg2, "PB0 input after HIGH applied = %u", pb0_in_high);
-    USART_println(msg2);
-
-       for (int i = 120; i < 200; i++) {
-    uint8_t val = get_bit_in_byte_array(rd_data, i);
-    char msg[64];
-    sprintf(msg, "bit %d = %u", i, val);
-    USART_println(msg);
-}
-}
+        for (int i = 120; i < 200; i++) {
+            uint8_t val = get_bit_in_byte_array(rd_data, i);
+            char msg[64];
+            sprintf(msg, "bit %d = %u", i, val);
+            USART_println(msg);
+        }
+    }
 }
 
 void cmd_blink(void) {
