@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
-// PC0: TCK, PC5: TMS, PC6: TDI, PC7: TDO, PC4: nRST
+// PC0: TCK, PC5: TMS, PC6: TDI, PC7: TDO, PC4: nRST, PC8 : JTRST
 #define TCK_HIGH()  (GPIOC->BSRR = (1U << 0))
 #define TCK_LOW()   (GPIOC->BSRR = (1U << (0 + 16)))
 
@@ -23,6 +23,9 @@
 #define nRST_HIGH()  (GPIOC->BSRR = (1U << 4))
 
 #define nRST_LOW()   (GPIOC->BSRR = (1U << (4 + 16)))
+
+#define JTRST_HIGH()  (GPIOC->BSRR = (1U << 8))
+#define JTRST_LOW()   (GPIOC->BSRR = (1U << (8 + 16)))
 
 // Function Declaration
 
@@ -125,32 +128,32 @@ void JTAG_GPIO_Init(void) {
     // Enable RCC Clock for GPIOC
     RCC->AHBENR |= RCC_AHBENR_GPIOCEN;
 
-    // Clear MODER bits for PC0, PC3, PC4, PC5, PC6 and PC7
-    GPIOC->MODER &= ~((3U << (0 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2))| (3U << (7 * 2)));
+    // Clear MODER bits for PC0, PC3, PC4, PC5, PC6, PC8 and PC7
+    GPIOC->MODER &= ~((3U << (0 * 2)) | (3U << (3 * 2)) | (3U << (4 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2))| (3U << (7 * 2)) | (3U << (8 * 2)));
 
-    // PC0(TCK), PC5(TMS), PC6(TDI), PC4(nRST) Set to General Output (01)
+    // PC0(TCK), PC5(TMS), PC6(TDI), PC4(nRST), PC8 (JTRST) Set to General Output (01)
     // PC7(TDO) remains Input (00)
-    GPIOC->MODER |= ((1U << (0 * 2)) | (1U << (5 * 2)) | (1U << (6 * 2)) | (1U << (4 * 2)));
+    GPIOC->MODER |= ((1U << (0 * 2)) | (1U << (5 * 2)) | (1U << (6 * 2)) | (1U << (4 * 2)) | (1U << (8   * 2)));
 
     // OTYPER
-    // PC0, PC5, PC6 Push-Pull (Reset state)
+    // PC0, PC5, PC6, PC8 to Push-Pull (Reset state)
     // PC4 (nRST) Open-drain (Protect board)
-    GPIOC->OTYPER &= ~((1U << 0) | (1U << 5) | (1U << 6)); 
+    GPIOC->OTYPER &= ~((1U << 0) | (1U << 5) | (1U << 6) | (1U << 8)); 
     GPIOC->OTYPER |= (1U << 4);
 
     // OSPEEDR
-    // PC0, PC5, PC6 Set to High-speed (11)
-    GPIOC->OSPEEDR |= ((3U << (0 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2)));
+    // PC0, PC5, PC6, PC8 Set to High-speed (11)
+    GPIOC->OSPEEDR |= ((3U << (0 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2)) | (3U << (8 * 2)));
 
     // PUPDR
     // Clear pull-up/down resistors for the pins we are using
-    GPIOC->PUPDR &= ~((3U << (0 * 2)) | (3U << (7 * 2)) | (3U << (4 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2)));
+    GPIOC->PUPDR &= ~((3U << (0 * 2)) | (3U << (7 * 2)) | (3U << (4 * 2)) | (3U << (5 * 2)) | (3U << (6 * 2)) | (3U << (8 * 2)));
     // PC7(TDO) and PC4(nRST) Set to pull-up (01)
     GPIOC->PUPDR |= ((1U << (7 * 2)) | (1U << (4 * 2)));
 
-    // Init state: TMS=1, TCK=0, TDI=0, nRST=1
+    // Init state: TMS=1, TCK=0, TDI=0, nRST=1, JTRST=1
     // Note: TMS is now bit 5, TDI is now bit 6
-    GPIOC->BSRR = (1U << 5) | (1U << 4);               // Set PC5(TMS) and PC4(nRST) High
+    GPIOC->BSRR = (1U << 5) | (1U << 4) | (1U << 8);  // Set PC5(TMS), PC4(nRST) and PC8(JTRST) High
     GPIOC->BSRR = (1U << (0 + 16)) | (1U << (6 + 16)); // Reset PC0(TCK) and PC6(TDI) Low
 }
 
@@ -195,17 +198,17 @@ void JTAG_Reset_TAP(void) {
     current_tap_state = TAP_RUN_TEST_IDLE;
 }
 
-uint32_t JTAG_Read_IDCODE(void) {
+// uint32_t JTAG_Read_IDCODE(void) {
 
-    nRST_LOW();
+//     nRST_LOW();
 
-    JTAG_Reset_TAP();
-    uint32_t idcode = JTAG_Scan_DR(0x00000000, 32);
+//     JTAG_Reset_TAP();
+//     uint32_t idcode = JTAG_Scan_DR(0x00000000, 32);
 
-    nRST_HIGH();
+//     nRST_HIGH();
 
-    return idcode;
-}
+//     return idcode;
+// }
 
 // Scans an instruction into the Target's Instruction Register (IR)
 void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits) {
@@ -282,6 +285,7 @@ void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits) 
 }
 
 void cmd_idcode(void) {
+    nRST_LOW();
   volatile uint32_t target_idcode = JTAG_Read_STM32F1_IDCODE();
 
     char IDCODE_STRING[64];
@@ -293,6 +297,7 @@ void cmd_idcode(void) {
     } else {
         USART_println("Valid IDCODE read.");
     }
+    nRST_HIGH();
 }
 
 uint32_t JTAG_Read_STM32F1_IDCODE(void) {
@@ -349,87 +354,68 @@ static void toggle_bit_in_byte_array(uint8_t *array, uint32_t bit_index){
 }
 
 void JTAG_Blink_F103_LED(void) {
-    const uint8_t controlBit       = 159; //159
-    const uint8_t outputBit        = 158; //158
-    const uint8_t inputBit         = 157; //157
-    const uint8_t boundryBitLength = 232; //
-    const uint8_t controlHigh      = 0;
-    const uint8_t controlLow       = 1;
+    const uint8_t controlBit = 160;   // PB0 control
+    const uint8_t outputBit  = 159;   // PB0 output
+    const uint16_t bsrLen    = 233;
 
+    uint8_t bsr_data[(232 + 7) / 8];
+
+    memset(bsr_data, 0xFF, sizeof(bsr_data));   // safe state
+
+    nRST_LOW();
+    //JTRST_HIGH();
     JTAG_Reset_TAP();
 
-    // 30 bytes is enough to hold the required bits
-    uint8_t bsr_data[(boundryBitLength+7)/8];
+    set_bit_in_byte_array(bsr_data, controlBit, 0);  // enable
+    set_bit_in_byte_array(bsr_data, outputBit, 1);   // PB0 HIGH
 
-    // Init to Safe State
-    // Fills the array with 1s. Safely disables all other pins on the chip.
-    for (int i = 0; i < sizeof(bsr_data); i++) {
-        bsr_data[i] = 0x00;
-    }
+    // Use the combined 9-bit opcode
+    JTAG_Scan_IR(0x2F, 9);                           // SAMPLE/PRELOAD
+    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);
 
-    
+    JTAG_Scan_IR(0x0F, 9);                           // EXTEST
+    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);      // apply HIGH 
+    //HAL_Delay(1000);
 
-    // Configure PC13
-    // This connects PC13 to the output driver!
-    // Control bit to high
-    set_bit_in_byte_array(bsr_data, controlBit, controlHigh);
+uint8_t rd_data[(232 + 7) / 8];
 
-    USART_println("\r\n[JTAG] EXTEST Hijack Successful. Blinking PC13...");
-    USART_println("(Press the physical Reset button on the Master board to stop)");
+while (1) {
 
-    // Output bit
-    set_bit_in_byte_array(bsr_data, outputBit, 1);
-
-    uint8_t captureData[29];
-
+     // Drive LOW, then read it back
     set_bit_in_byte_array(bsr_data, outputBit, 0);
+    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply LOW
+    JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // NOW capture settled input
 
-    set_bit_in_byte_array(bsr_data, controlBit, controlLow);
+    uint8_t pb0_in_low = get_bit_in_byte_array(rd_data, 158);
+    char msg1[64];
+     sprintf(msg1, "PB0 input after LOW applied = %u", pb0_in_low);
+     USART_println(msg1);
 
-    // Hijack
-    // IR Scan 0x0F: Cortex DP = EXTEST (0x0F), Boundary Scan = EXTEST (0x00)
-    JTAG_Scan_IR(0x00, 9);
+         for (int i = 120; i < 200; i++) {
+    uint8_t val = get_bit_in_byte_array(rd_data, i);
+    char msg[64];
+    sprintf(msg, "bit %d = %u", i, val);
+    USART_println(msg);
+}
 
-    JTAG_Scan_DR_Array(bsr_data, NULL, boundryBitLength);
 
-    // Input bit
-    //set_bit_in_byte_array(bsr_data, inputBit, 1);
+    // Drive HIGH, then read it back
+    set_bit_in_byte_array(bsr_data, outputBit, 1);
+    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply HIGH
+    JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // sample HIGH
 
-    // Preload
-    // IR Scan 0x2F: Cortex DP = BYPASS (0x2F), Boundary Scan = SAMPLE/PRELOAD (0x02)
-    JTAG_Scan_IR(0b00010, 9);
+    uint8_t pb0_in_high = get_bit_in_byte_array(rd_data, 157);
+    char msg2[64];
+    sprintf(msg2, "PB0 input after HIGH applied = %u", pb0_in_high);
+    USART_println(msg2);
 
-    
-
-    // Push the safe data + PC13 configuration into the BSR
-    JTAG_Scan_DR_Array(bsr_data, NULL, boundryBitLength);
-
-    
-    
-
-     char outStr[256];
-    // The Control Loop
-    while(1) {
-        //USART_println("testin");  
-        // toggle output bit
-        //toggle_bit_in_byte_array(bsr_data, outputBit);
-        // USART_println("testin");      
-        // Shift the new array into the chip to change the voltage
-        JTAG_Scan_DR_Array(bsr_data, captureData, boundryBitLength);
-        //USART_println("testin");
-        
-        //HAL_Delay(200); 
-
-       
-        uint16_t value = *captureData & 0x01FF;
-        for (int i = 28; i >= 0; i--) {
-           outStr[8 - i] = (value & (1 << i)) ? '1' : '0';
-        }
-        outStr[9] = '\0'; // Null-terminate the string
-
-        sprintf(outStr, "Capture Data: %u", captureData);
-        USART_println(outStr);
-    }
+       for (int i = 120; i < 200; i++) {
+    uint8_t val = get_bit_in_byte_array(rd_data, i);
+    char msg[64];
+    sprintf(msg, "bit %d = %u", i, val);
+    USART_println(msg);
+}
+}
 }
 
 void cmd_blink(void) {
