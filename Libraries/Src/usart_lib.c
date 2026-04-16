@@ -8,6 +8,9 @@
 #include "usart_lib.h"
 #include "gpio_lib.h"
 
+void process_valid_input(char *input, uint16_t *key_count, char new_char);
+void validate_char(uint16_t *key_count, char *input, char new_char);
+
 /*
  * Configures and enables USART peripheral on the specified pins.
  * Currently only supports USART3 pins: PC4/5, PB10/11, PD8/9, PC10/11.
@@ -108,7 +111,12 @@ void USART_Prompt() {
 }
 
 /*
- * Processes USART input, validates it, and executes it as a command if line ends.
+ * On terminal command entry, reads newest character from RDR register
+ * and proceeds to input validation.
+ * 
+ * Parameters:
+ * - key_count: Memory location to store input length.
+ * - input    : Memory location to store input characters.
  */
 void USART_Tick(uint16_t *key_count, char *input) {
 
@@ -118,31 +126,104 @@ void USART_Tick(uint16_t *key_count, char *input) {
         // Read character from register and store it
         char new_char = USART3 -> RDR;
 
-        // Backspace case
-        if (new_char == 0x7f) {
-            if ((*key_count) > 0) { // Ignore backspace at prompt start
-                // Remove last char from string
-                input[*key_count] = '\0';
-                (*key_count)--;
-                
-                // Remove last char from terminal
-                USART_printstr("\b \b");
-            }
-        }
-        else {
-            input[*key_count] = new_char;
-            USART_printc(new_char);
+        validate_char(key_count, input, new_char);
+    }
+}
 
-            // Check for end of command
-            if (new_char == '\r') {
-                input[*key_count] = '\0'; // Add terminator
-                *key_count = 0;
-                USART_Execute(input);
-            }
-            else (*key_count)++;
+//---------------------------------------------------------------------------------
+// USART_Tick Helpers
+
+/*
+ * Given a terminal input character, performs validation checks
+ * and executes valid input.
+ * 
+ * Parameters:
+ * - key_count: Memory location to store input length.
+ * - input    : Memory location to store input characters.
+ * - new_char : Character to be validated.
+ */
+void validate_char(uint16_t *key_count, char *input, char new_char) {
+
+    // Prompt start
+    if ((*key_count) == 0) {
+
+        // Initial backspaces: Ignored
+        if      (new_char == 0x7f) return;
+
+        // All other characters: Process and execute
+        else process_valid_input (input, key_count, new_char);
+    }
+    else {
+
+        // Backspace: Remove last char from string and terminal
+        if      (new_char == 0x7f) {
+            input[*key_count] = '\0';
+            (*key_count)--;
+            USART_printstr("\b \b");
+        }
+
+        // All other inputs: Process and execute
+        else {
+            process_valid_input(input, key_count, new_char);
         }
     }
 }
+
+/*
+ * Given a valid terminal input character, adds it to input string.
+ * If input ends command, attempts to execute that command.
+ * 
+ * Parameters:
+ * - key_count: Memory location containing input length.
+ * - input    : Memory location containing input characters.
+ * - new_char : Character to be added to input.
+ */
+void process_valid_input(char *input, uint16_t *key_count, char new_char)
+{
+    input[*key_count] = new_char;
+    USART_printc(new_char);
+
+    // Check for end of command
+    if (new_char == '\r')
+    {
+
+        // Eliminate leading spaces
+        if(input[0] == 0x20) {
+
+            // Find the first non-space character
+            char *first_non_space = input; // Start at input start
+            uint16_t input_end = *key_count;
+            
+            for (int i = 0; i < input_end; i++) {
+                if (input[i] == 0x20) {
+                    first_non_space++; // Every time it's a space, move the pointer
+                    (*key_count)--;
+                }
+                else break; // Non-space char found, keep pointer set where it is
+            }
+
+            // Note: All-space commands result in an empty string. This is probably fine, but if freak stuff happens later, here's why!
+
+            memmove(input, first_non_space, *key_count);
+        }
+
+        // Eliminate trailing spaces
+        while (input[*key_count - 1] == 0x20) {
+            input[*key_count] = '\0';
+            (*key_count)--;
+        }
+
+        input[*key_count] = '\0'; // Add terminator
+        *key_count = 0;
+        USART_printf(input);
+        USART_Execute(input);
+    }
+    else
+        (*key_count)++;
+}
+
+// End of USART_Tick Helpers
+//---------------------------------------------------------------------------------
 
 static const USART_CMD *cmd_list = NULL;
 static uint16_t cmd_count = 0;
@@ -155,12 +236,15 @@ void USART_Execute(char *input)
     for (uint16_t i = 0; i < cmd_count; i++) {
         if (strcmp(input, cmd_list[i].name) == 0) { // Valid command
             cmd_list[i].function();
+
+            memset(input, 0, sizeof(input));
             USART_Prompt();
             return;
         }
     }
 
     USART_printf("Invalid command: %s", input);
+    memset(input, 0, sizeof(input));
     USART_Prompt();
 }
 
@@ -172,6 +256,9 @@ void USART_CMD_REG(const USART_CMD *cmds, uint16_t count) {
     cmd_count = count;
 }
 
+/*
+ * Lists all valid terminal commands.
+ */
 void USART_CMD_HELP() {
     USART_printf("Command - Description");
     USART_printf("=====================");
