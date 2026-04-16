@@ -48,7 +48,7 @@ void USART_Init(USART_PAIR pair, uint32_t baud_rate) {
     NVIC_EnableIRQ(USART3_4_IRQn);
     NVIC_SetPriority(USART3_4_IRQn, 1); // RX interrupt enable (NVIC)
 
-    USART_println("USART connection established.");
+    USART_printf("USART connection established.");
     USART_Prompt();
 }
 
@@ -104,7 +104,7 @@ void USART_printf(const char *format, ...) {
  * Prompts the user for input with a terminal label.
  */
 void USART_Prompt() {
-    USART_println(">| ");
+    USART_printf(">| ");
 }
 
 /*
@@ -158,8 +158,7 @@ void USART_Execute(char *input)
         }
     }
 
-    USART_println("Invalid command: ");
-    USART_printstr(input);
+    USART_printf("Invalid command: %s", input);
     USART_Prompt();
 }
 
@@ -172,12 +171,10 @@ void USART_CMD_REG(const USART_CMD *cmds, uint16_t count) {
 }
 
 void USART_CMD_HELP() {
-    USART_println("Command - Description");
-    USART_println("=====================");
+    USART_printf("Command - Description");
+    USART_printf("=====================");
 
     for (uint16_t i = 0; i < cmd_count; i++) {
-        char cmd_str[100];
-        sprintf(cmd_str, "%-7s - %s", cmd_list[i].name, cmd_list[i].description);
-        USART_println(cmd_str);
+        USART_printf("%-7s - %s", cmd_list[i].name, cmd_list[i].description);
     }
 }

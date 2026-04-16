@@ -286,16 +286,13 @@ void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits) 
 
 void cmd_idcode(void) {
     nRST_LOW();
-  volatile uint32_t target_idcode = JTAG_Read_STM32F1_IDCODE();
-
-    char IDCODE_STRING[64];
-    sprintf(IDCODE_STRING, "IDCODE = 0x%08lX", target_idcode);
-    USART_println(IDCODE_STRING);
+    volatile uint32_t target_idcode = JTAG_Read_STM32F1_IDCODE();
+    USART_printf("IDCODE = 0x%08lX", target_idcode);
 
     if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
-        USART_println("Read failed or no device detected.");
+        USART_printf("Read failed or no device detected.");
     } else {
-        USART_println("Valid IDCODE read.");
+        USART_printf("Valid IDCODE read.");
     }
     nRST_HIGH();
 }
@@ -384,15 +381,11 @@ void JTAG_Blink_F103_LED(void) {
         JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // NOW capture settled input
 
         uint8_t pb0_in_low = get_bit_in_byte_array(rd_data, 158); // input bit
-        char msg1[64];
-        sprintf(msg1, "PB0 input after LOW applied = %u", pb0_in_low);
-        USART_println(msg1);
+        USART_printf("PB0 input after LOW applied = %u", pb0_in_low);
 
         for (int i = 120; i < 200; i++) {
             uint8_t val = get_bit_in_byte_array(rd_data, i);
-            char msg[64];
-            sprintf(msg, "bit %d = %u", i, val);
-            USART_println(msg);
+            USART_printf("bit %d = %u", i, val);
         }
 
         // Drive HIGH, then read it back
@@ -401,21 +394,17 @@ void JTAG_Blink_F103_LED(void) {
         JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // sample HIGH
 
         uint8_t pb0_in_high = get_bit_in_byte_array(rd_data, 157);
-        char msg2[64];
-        sprintf(msg2, "PB0 input after HIGH applied = %u", pb0_in_high);
-        USART_println(msg2);
+        USART_printf("PB0 input after HIGH applied = %u", pb0_in_high);
 
         for (int i = 120; i < 200; i++) {
             uint8_t val = get_bit_in_byte_array(rd_data, i);
-            char msg[64];
-            sprintf(msg, "bit %d = %u", i, val);
-            USART_println(msg);
+            USART_printf("bit %d = %u", i, val);
         }
     }
 }
 
 void cmd_blink(void) {
-    USART_println("Initiating Boundary Scan Takeover...");
+    USART_printf("Initiating Boundary Scan Takeover...");
     JTAG_Blink_F103_LED();
 }
 
