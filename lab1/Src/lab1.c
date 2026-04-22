@@ -47,16 +47,13 @@ void            JTAG_Read_Chain_IDCODEs(uint32_t *idcodes, uint8_t num_devices);
 uint8_t         JTAG_Detect_Chain_Length(void);
 void            JTAG_Init_Chain(void);
 static uint8_t  get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index);
-static void     set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value);
+static void     set_bit_in_byte_array(uint8_t *array,uint32_t bit_index, uint8_t value);
 void            JTAG_Blink_F103_LED(void);
-void            JTAG_Blink_F103_LED_Chain(uint8_t device_index, 
-    uint8_t controlBit,
-    uint8_t outputBit,
-    uint8_t inputBit);
+void            JTAG_Blink_F103_LED_Chain(uint8_t device_index, uint8_t controlBit, uint8_t outputBit, uint8_t inputBit);
 void            JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction);
 
-void            cmd_idcode(void);
 void            cmd_help(void);
+void            cmd_idcode(void);
 void            cmd_blink(void);
 void            cmd_demo(void);
 // ------------------------------------------------------------------------------------
