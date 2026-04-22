@@ -34,29 +34,31 @@
 
 // Function Declaration
 
-void     SystemClock_Config(void);
-void     JTAG_GPIO_Init(void);
-void     JTAG_Delay(void);
-uint8_t  JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
-void     JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
-uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
-uint32_t JTAG_Read_IDCODE(void);
-uint32_t JTAG_Read_STM32F1_IDCODE(void);
-void     cmd_idcode(void);
-void     cmd_help(void);
-void     cmd_blink(void);
-void     JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits);
-void     JTAG_Read_Chain_IDCODEs(uint32_t *idcodes, uint8_t num_devices);
-uint8_t  JTAG_Detect_Chain_Length(void);
-void     JTAG_Init_Chain(void);
-static uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index);
-static void set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value);
-void JTAG_Blink_F103_LED(void);
-void JTAG_Blink_F103_LED_Chain(uint8_t device_index, 
-                                uint8_t controlBit,
-                                uint8_t outputBit,
-                                uint8_t inputBit);
-void JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction);
+void            SystemClock_Config(void);
+void            JTAG_GPIO_Init(void);
+void            JTAG_Delay(void);
+uint8_t         JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
+void            JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
+uint32_t        JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
+void            JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits);
+uint32_t        JTAG_Read_IDCODE(void);
+uint32_t        JTAG_Read_STM32F1_IDCODE(void);
+void            JTAG_Read_Chain_IDCODEs(uint32_t *idcodes, uint8_t num_devices);
+uint8_t         JTAG_Detect_Chain_Length(void);
+void            JTAG_Init_Chain(void);
+static uint8_t  get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index);
+static void     set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value);
+void            JTAG_Blink_F103_LED(void);
+void            JTAG_Blink_F103_LED_Chain(uint8_t device_index, 
+    uint8_t controlBit,
+    uint8_t outputBit,
+    uint8_t inputBit);
+void            JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction);
+
+void            cmd_idcode(void);
+void            cmd_help(void);
+void            cmd_blink(void);
+void            cmd_demo(void);
 // ------------------------------------------------------------------------------------
 // JTAG Chain Detection and Management
 
@@ -97,9 +99,10 @@ const char* decode_device(uint32_t idcode) {
  * from the terminal.
  */
 static const USART_CMD commands[] = {
-  {"help",    USART_CMD_HELP, "List all terminal commands."},
-  {"idcode",  cmd_idcode,     "Retrieve IDCODE from connected device."},
-  {"blink",   cmd_blink,      "Blink the LED on target board"},
+  {"help",      USART_CMD_HELP, "List all terminal commands."},
+  {"idcode",    cmd_idcode,     "Retrieve IDCODE from connected device."},
+  {"blink",     cmd_blink,      "Blink the LED on target board"},
+  {"demo",      cmd_demo,       "Enter project demonstration mode."}
 };
 
 // ------------------------------------------------------------------------------------
@@ -275,12 +278,12 @@ static void toggle_bit_in_byte_array(uint8_t *array, uint32_t bit_index){
 void cmd_idcode(void) {
     nRST_LOW();
     volatile uint32_t target_idcode = JTAG_Read_STM32F1_IDCODE();
-    USART_printf("IDCODE = 0x%08lX", target_idcode);
+    USART_Print("IDCODE = 0x%08lX", target_idcode);
 
     if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
-        USART_printf("Read failed or no device detected.");
+        USART_Print("Read failed or no device detected.");
     } else {
-        USART_printf("Valid IDCODE read.");
+        USART_Print("Valid IDCODE read.");
     }
     nRST_HIGH();
 }
@@ -288,11 +291,11 @@ void cmd_idcode(void) {
 void cmd_blink(void) {
         JTAG_Init_Chain();
      if (num_physical_devices == 0) {
-         USART_printf("Run idcode first");
+         USART_Print("Run idcode first");
          return;
      }
 
-    USART_printf("Initiating Boundary Scan Takeover...");
+    USART_Print("Initiating Boundary Scan Takeover...");
     nRST_LOW();
 
     //JTAG_Blink_F103_LED();
@@ -438,11 +441,11 @@ void JTAG_Blink_F103_LED(void) {
         JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // NOW capture settled input
 
         uint8_t pb0_in_low = get_bit_in_byte_array(rd_data, 158); // input bit
-        USART_printf("PB0 input after LOW applied = %u", pb0_in_low);
+        USART_Print("PB0 input after LOW applied = %u", pb0_in_low);
 
         for (int i = 120; i < 200; i++) {
             uint8_t val = get_bit_in_byte_array(rd_data, i);
-            USART_printf("bit %d = %u", i, val);
+            USART_Print("bit %d = %u", i, val);
         }
 
         // Drive HIGH, then read it back
@@ -451,11 +454,11 @@ void JTAG_Blink_F103_LED(void) {
         JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // sample HIGH
 
         uint8_t pb0_in_high = get_bit_in_byte_array(rd_data, 157);
-        USART_printf("PB0 input after HIGH applied = %u", pb0_in_high);
+        USART_Print("PB0 input after HIGH applied = %u", pb0_in_high);
 
         for (int i = 120; i < 200; i++) {
             uint8_t val = get_bit_in_byte_array(rd_data, i);
-            USART_printf("bit %d = %u", i, val);
+            USART_Print("bit %d = %u", i, val);
         }
     }
 }
@@ -560,10 +563,10 @@ void JTAG_Init_Chain(void) {
     nRST_LOW();
 
     chain_length = JTAG_Detect_Chain_Length();
-    USART_printf("Total TAPs in chain: %u", chain_length);
+    USART_Print("Total TAPs in chain: %u", chain_length);
 
     if (chain_length == 0) {
-        USART_printf("No devices found");
+        USART_Print("No devices found");
         nRST_HIGH();
         return;
     }
@@ -584,13 +587,13 @@ void JTAG_Init_Chain(void) {
         }
     }
 
-    USART_printf("Physical devices found: %u", num_physical_devices);
+    USART_Print("Physical devices found: %u", num_physical_devices);
     for (int i = 0; i < num_physical_devices; i++) {
-        USART_printf("Board %d: DAP@tap%d BSR@tap%d", 
+        USART_Print("Board %d: DAP@tap%d BSR@tap%d", 
                      i,
                      devices[i].dap_tap_index,
                      devices[i].bsr_tap_index);
-        USART_printf("Board %d: %s", i, decode_device(devices[i].bsr_idcode));
+        USART_Print("Board %d: %s", i, decode_device(devices[i].bsr_idcode));
     }
 
 }
@@ -606,7 +609,7 @@ void JTAG_Blink_F103_LED_Chain(uint8_t device_index,
     uint16_t bsr_len      = 232; // from BSDL
     uint16_t total_bits   = bypass_before + bsr_len + bypass_after;
 
-    USART_printf("bsr_tap=%u bypass_before=%u bypass_after=%u total=%u",
+    USART_Print("bsr_tap=%u bypass_before=%u bypass_after=%u total=%u",
                   bsr_tap, bypass_before, bypass_after, total_bits);
 
     // Allocate full chain arrays
@@ -661,7 +664,7 @@ void JTAG_Blink_F103_LED_Chain(uint8_t device_index,
         EXTRACT_CHAIN();
 
         uint8_t input_low = get_bit_in_byte_array(rd_data, inputBit);
-        USART_printf("Input after LOW = %u", input_low);
+        USART_Print("Input after LOW = %u", input_low);
 
         // Drive HIGH
         set_bit_in_byte_array(bsr_data, outputBit, 1);
@@ -674,7 +677,7 @@ void JTAG_Blink_F103_LED_Chain(uint8_t device_index,
         EXTRACT_CHAIN();
 
         uint8_t input_high = get_bit_in_byte_array(rd_data, inputBit);
-        USART_printf("Input after HIGH = %u", input_high);
+        USART_Print("Input after HIGH = %u", input_high);
     }
 }
 
@@ -704,6 +707,15 @@ void JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction) {
 
     JTAG_Shift_Bit(1, 0); // Exit1-IR -> Update-IR
     JTAG_Shift_Bit(0, 0); // Update-IR -> Idle
+}
+
+// ------------- DEMO FUNCTIONS --------------------------
+
+void cmd_demo() {
+    USART_Clear();
+    USART_Print("================================");
+    USART_Print("=     STM32F072 JTAG DEMO      =");
+    USART_Print("================================");
 }
 
 

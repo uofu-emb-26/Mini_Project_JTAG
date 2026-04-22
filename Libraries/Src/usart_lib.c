@@ -51,7 +51,7 @@ void USART_Init(USART_PAIR pair, uint32_t baud_rate) {
     NVIC_EnableIRQ(USART3_4_IRQn);
     NVIC_SetPriority(USART3_4_IRQn, 1); // RX interrupt enable (NVIC)
 
-    USART_printf("USART connection established.");
+    USART_Print("USART connection established.");
     USART_Prompt();
 }
 
@@ -92,7 +92,7 @@ void USART_println(const char *input) {
  * - format  : Literal text and format specifiers.
  * - ...     : Data to fill format specifiers.
  */
-void USART_printf(const char *format, ...) {
+void USART_Print(const char *format, ...) {
     va_list args;
     char output[256];
 
@@ -107,7 +107,17 @@ void USART_printf(const char *format, ...) {
  * Prompts the user for input with a terminal label.
  */
 void USART_Prompt() {
-    USART_printf(">| ");
+    USART_Print(">| ");
+}
+
+/*
+ * Clears terminal display via escape sequence.
+ */
+void USART_Clear() {
+    USART_printstr("\033"); // ASCII ESC
+    USART_printstr("\[2J"); // Clears visible screen
+    USART_printstr("\033"); // ASCII ESC
+    USART_printstr("\[H");  // Moves cursor to top left
 }
 
 /*
@@ -215,7 +225,7 @@ void process_valid_input(char *input, uint16_t *key_count, char new_char)
 
         input[*key_count] = '\0'; // Add terminator
         *key_count = 0;
-        USART_printf(input);
+        USART_Print(input);
         USART_Execute(input);
     }
     else
@@ -243,7 +253,7 @@ void USART_Execute(char *input)
         }
     }
 
-    USART_printf("Invalid command: %s", input);
+    USART_Print("Invalid command: %s", input);
     memset(input, 0, sizeof(input));
     USART_Prompt();
 }
@@ -260,10 +270,10 @@ void USART_CMD_REG(const USART_CMD *cmds, uint16_t count) {
  * Lists all valid terminal commands.
  */
 void USART_CMD_HELP() {
-    USART_printf("Command - Description");
-    USART_printf("=====================");
+    USART_Print("Command - Description");
+    USART_Print("=====================");
 
     for (uint16_t i = 0; i < cmd_count; i++) {
-        USART_printf("%-7s - %s", cmd_list[i].name, cmd_list[i].description);
+        USART_Print("%-7s - %s", cmd_list[i].name, cmd_list[i].description);
     }
 }
