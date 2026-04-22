@@ -27,6 +27,11 @@
 #define JTRST_HIGH()  (GPIOC->BSRR = (1U << 8))
 #define JTRST_LOW()   (GPIOC->BSRR = (1U << (8 + 16)))
 
+// Pin definitions from BSDL
+#define PB0_CONTROL   159
+#define PB0_OUTPUT    158
+#define PB0_INPUT     157
+
 // Function Declaration
 
 void     SystemClock_Config(void);
@@ -41,14 +46,17 @@ void     cmd_idcode(void);
 void     cmd_help(void);
 void     cmd_blink(void);
 void     JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits);
-void    JTAG_Scan_IR_Chain(uint8_t target_device, uint32_t instruction, 
-                         uint8_t num_bits, uint8_t num_devices);
-uint32_t JTAG_Scan_DR_Chain(uint8_t target_device, uint32_t data_out,
-                              uint8_t num_bits, uint8_t num_devices);
 void     JTAG_Read_Chain_IDCODEs(uint32_t *idcodes, uint8_t num_devices);
 uint8_t  JTAG_Detect_Chain_Length(void);
 void     JTAG_Init_Chain(void);
-
+static uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index);
+static void set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value);
+void JTAG_Blink_F103_LED(void);
+void JTAG_Blink_F103_LED_Chain(uint8_t device_index, 
+                                uint8_t controlBit,
+                                uint8_t outputBit,
+                                uint8_t inputBit);
+void JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction);
 // ------------------------------------------------------------------------------------
 // JTAG Chain Detection and Management
 
@@ -153,7 +161,7 @@ void JTAG_Target_Reset(void)
     HAL_Delay(20);
 }
 
-//---------------------------------------------------------------------------------
+//------------------SET-UP AND CORE FUNCTION---------------------------------------------
 
 // JTAG Delay Function, 20 is enough for 1MHz
 void JTAG_Delay(void){
@@ -237,17 +245,93 @@ void JTAG_Reset_TAP(void) {
     current_tap_state = TAP_RUN_TEST_IDLE;
 }
 
-// uint32_t JTAG_Read_IDCODE(void) {
+void set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value) {
+    uint32_t byte_index = bit_index / 8;
+    uint32_t bit_position = bit_index % 8;
 
-//     nRST_LOW();
+    if (value) {
+        array[byte_index] |= (1U << bit_position);
+    } else {
+        array[byte_index] &= ~(1U << bit_position);
+    }
+}
 
-//     JTAG_Reset_TAP();
-//     uint32_t idcode = JTAG_Scan_DR(0x00000000, 32);
+ uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index) {
+    uint32_t byte_index = bit_index / 8;
+    uint32_t bit_position = bit_index % 8;
 
-//     nRST_HIGH();
+    return (array[byte_index] >> bit_position) & 1U;
+}
 
-//     return idcode;
-// }
+static void toggle_bit_in_byte_array(uint8_t *array, uint32_t bit_index){
+    uint8_t flippedBit = !get_bit_in_byte_array(array, bit_index);
+    set_bit_in_byte_array(array, bit_index, flippedBit);
+}
+
+
+
+//-------- Terminal command implementations -------------------------------------------------
+
+void cmd_idcode(void) {
+    nRST_LOW();
+    volatile uint32_t target_idcode = JTAG_Read_STM32F1_IDCODE();
+    USART_printf("IDCODE = 0x%08lX", target_idcode);
+
+    if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
+        USART_printf("Read failed or no device detected.");
+    } else {
+        USART_printf("Valid IDCODE read.");
+    }
+    nRST_HIGH();
+}
+
+void cmd_blink(void) {
+        JTAG_Init_Chain();
+     if (num_physical_devices == 0) {
+         USART_printf("Run idcode first");
+         return;
+     }
+
+    USART_printf("Initiating Boundary Scan Takeover...");
+    nRST_LOW();
+
+    //JTAG_Blink_F103_LED();
+
+    JTAG_Blink_F103_LED_Chain(1, PB0_CONTROL, PB0_OUTPUT, PB0_INPUT);
+}
+
+// -------------------SINGLE DEVICE BASIC FUNCTIONS------------------
+
+uint32_t JTAG_Read_STM32F1_IDCODE(void) {
+    JTAG_Reset_TAP();
+
+    nRST_LOW();
+    // IR Scan (9 bits total)
+    // Combined 9-bit opcode: (0x01 << 4) | 0x0F = 0x1F
+    JTAG_Scan_IR(0x1F, 9);
+
+    uint32_t idcode = 0;
+
+    JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
+    JTAG_Shift_Bit(0, 0); // Select-DR-Scan -> Capture-DR
+    JTAG_Shift_Bit(0, 0); // Capture-DR -> Shift-DR
+
+    JTAG_Shift_Bit(0, 0);
+
+    for (int i = 0; i < 32; i++) {
+        uint8_t tms = (i == 31) ? 1 : 0; // Exit shift on last bit
+        uint8_t tdo = JTAG_Shift_Bit(tms, 0);
+        if (tdo) {
+            idcode |= (1U << i);
+        }
+    }
+
+    // Return to Idle
+    JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
+    JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
+
+    return idcode;
+}
 
 // Scans an instruction into the Target's Instruction Register (IR)
 void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits) {
@@ -323,48 +407,57 @@ void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits) 
     JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
 }
 
-void cmd_idcode(void) {
+void JTAG_Blink_F103_LED(void) {
+    const uint8_t controlBit = 160;   // PB0 control
+    const uint8_t outputBit  = 159;   // PB0 output
+    const uint16_t bsrLen    = 233;
+
+    uint8_t bsr_data[((bsrLen - 1) + 7) / 8];
+
+    memset(bsr_data, 0xFF, sizeof(bsr_data));   // safe state
+
     nRST_LOW();
-    volatile uint32_t target_idcode = JTAG_Read_STM32F1_IDCODE();
-    USART_printf("IDCODE = 0x%08lX", target_idcode);
-
-    if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
-        USART_printf("Read failed or no device detected.");
-    } else {
-        USART_printf("Valid IDCODE read.");
-    }
-    nRST_HIGH();
-}
-
-uint32_t JTAG_Read_STM32F1_IDCODE(void) {
     JTAG_Reset_TAP();
 
-    nRST_LOW();
-    // IR Scan (9 bits total)
-    // Combined 9-bit opcode: (0x01 << 4) | 0x0F = 0x1F
-    JTAG_Scan_IR(0x1F, 9);
+    set_bit_in_byte_array(bsr_data, controlBit, 0);  // enable
+    set_bit_in_byte_array(bsr_data, outputBit, 1);   // PB0 HIGH
 
-    uint32_t idcode = 0;
+    // Use the combined 9-bit opcode
+    JTAG_Scan_IR(0x2F, 9);                           // SAMPLE/PRELOAD
+    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);
 
-    JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
-    JTAG_Shift_Bit(0, 0); // Select-DR-Scan -> Capture-DR
-    JTAG_Shift_Bit(0, 0); // Capture-DR -> Shift-DR
+    JTAG_Scan_IR(0x0F, 9);                           // EXTEST
+    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);      // apply HIGH 
 
-    JTAG_Shift_Bit(0, 0);
+    uint8_t rd_data[((bsrLen - 1) + 7) / 8];
 
-    for (int i = 0; i < 32; i++) {
-        uint8_t tms = (i == 31) ? 1 : 0; // Exit shift on last bit
-        uint8_t tdo = JTAG_Shift_Bit(tms, 0);
-        if (tdo) {
-            idcode |= (1U << i);
+    while (1) {
+        // Drive LOW, then read it back
+        set_bit_in_byte_array(bsr_data, outputBit, 0);
+        JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply LOW
+        JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // NOW capture settled input
+
+        uint8_t pb0_in_low = get_bit_in_byte_array(rd_data, 158); // input bit
+        USART_printf("PB0 input after LOW applied = %u", pb0_in_low);
+
+        for (int i = 120; i < 200; i++) {
+            uint8_t val = get_bit_in_byte_array(rd_data, i);
+            USART_printf("bit %d = %u", i, val);
+        }
+
+        // Drive HIGH, then read it back
+        set_bit_in_byte_array(bsr_data, outputBit, 1);
+        JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply HIGH
+        JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // sample HIGH
+
+        uint8_t pb0_in_high = get_bit_in_byte_array(rd_data, 157);
+        USART_printf("PB0 input after HIGH applied = %u", pb0_in_high);
+
+        for (int i = 120; i < 200; i++) {
+            uint8_t val = get_bit_in_byte_array(rd_data, i);
+            USART_printf("bit %d = %u", i, val);
         }
     }
-
-    // Return to Idle
-    JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
-    JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
-
-    return idcode;
 }
 
 
@@ -372,45 +465,10 @@ uint32_t JTAG_Read_STM32F1_IDCODE(void) {
 
 
 // JTAG Scan IR for specific device in chain, BYPASS for others
-void JTAG_Scan_IR_Chain(uint8_t target_device, uint32_t instruction, 
-                         uint8_t num_bits, uint8_t num_devices) {
-    
-    JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
-    JTAG_Shift_Bit(1, 0); // -> Select-IR-Scan
-    JTAG_Shift_Bit(0, 0); // -> Capture-IR
-    JTAG_Shift_Bit(0, 0); // -> Shift-IR
-    current_tap_state = TAP_SHIFT_IR;
-
-    // connected devices are going to be numbered 0 closest to TDI
-    // Shift through all devices, BYPASS all except target
-    for (int device = 0; device < num_devices; device++) {
-        for (int bit = 0; bit < num_bits; bit++) {
-            uint8_t tdi_bit;
-
-            if (device == target_device) {
-                tdi_bit = (instruction >> bit) & 1; // real instruction
-            } else {
-                tdi_bit = 1; // BYPASS for everyone else
-            }
-
-            // TMS=1 only on very last bit of very last device
-            uint8_t tms = (device == num_devices - 1 && 
-                           bit == num_bits - 1) ? 1 : 0;
-            JTAG_Shift_Bit(tms, tdi_bit);
-        }
-    }
-
-    current_tap_state = TAP_EXIT1_IR;
-    JTAG_Shift_Bit(1, 0); // Exit1-IR -> Update-IR
-    JTAG_Shift_Bit(0, 0); // Update-IR -> Idle
-    current_tap_state = TAP_RUN_TEST_IDLE;
-}
 
 void JTAG_Read_Chain_IDCODEs(uint32_t *idcodes, uint8_t num_devices) {
     JTAG_Reset_TAP();
 
-    // For num_devices=1 this sends 0x1F in 9 bits
-    // For num_devices=2 you'd send 18 bits total
     for (int device = 0; device < num_devices; device++) {
         // Navigate to Shift-IR on first device only
         if (device == 0) {
@@ -437,7 +495,7 @@ void JTAG_Read_Chain_IDCODEs(uint32_t *idcodes, uint8_t num_devices) {
     JTAG_Shift_Bit(0, 0); // -> Capture-DR
     JTAG_Shift_Bit(0, 0); // -> Shift-DR
 
-    JTAG_Shift_Bit(0, 0); // extra bit - matches your working function
+    JTAG_Shift_Bit(0, 0);
 
     for (int device = 0; device < num_devices; device++) {
         idcodes[device] = 0;
@@ -456,52 +514,6 @@ void JTAG_Read_Chain_IDCODEs(uint32_t *idcodes, uint8_t num_devices) {
 }
 
 
-
-uint32_t JTAG_Scan_DR_Chain(uint8_t target_device, uint32_t data_out,
-                              uint8_t num_bits, uint8_t num_devices) {
-    
-    // Devices before target each add 1 BYPASS bit at the start
-    // Devices after target each add 1 BYPASS bit at the end
-    uint8_t bypass_before = target_device;        
-    uint8_t bypass_after  = num_devices - 1 - target_device;
-
-    JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
-    JTAG_Shift_Bit(0, 0); // -> Capture-DR
-    JTAG_Shift_Bit(0, 0); // -> Shift-DR
-
-    // Each device adds at least 1 bit of delay, so shift out an extra bit
-    // Clock through BYPASS bits before our target's data
-    for (int i = 0; i < bypass_before; i++) {
-        JTAG_Shift_Bit(0, 0);
-    }
-
-    // Shift actual data to/from target device
-    uint32_t data_in = 0;
-    for (int i = 0; i < num_bits; i++) {
-        uint8_t tdi = (data_out >> i) & 1;
-
-        // TMS=1 on last bit only if no bypass bits after
-        uint8_t last_bit = (i == num_bits - 1);
-        uint8_t tms = (last_bit && bypass_after == 0) ? 1 : 0;
-
-        uint8_t tdo = JTAG_Shift_Bit(tms, tdi);
-        if (tdo) {
-            data_in |= (1U << i);
-        }
-    }
-
-    // Again, there will be at least 1 bit of delay for each device after target, so shift out an extra bit
-    // Clock through BYPASS bits after our target's data
-    for (int i = 0; i < bypass_after; i++) {
-        uint8_t tms = (i == bypass_after - 1) ? 1 : 0;
-        JTAG_Shift_Bit(tms, 0);
-    }
-
-    JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
-    JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
-
-    return data_in;
-}
 
 // Returns number of devices found and populates global chain_idcodes array, 
 // Also checks how long the chain is.
@@ -581,96 +593,121 @@ void JTAG_Init_Chain(void) {
         USART_printf("Board %d: %s", i, decode_device(devices[i].bsr_idcode));
     }
 
-    nRST_HIGH();
 }
 
+void JTAG_Blink_F103_LED_Chain(uint8_t device_index, 
+                                uint8_t controlBit,
+                                uint8_t outputBit,
+                                uint8_t inputBit) {
 
-// ------------------------------------------------------------------------------------------
+    uint8_t bsr_tap       = devices[device_index].bsr_tap_index;
+    uint8_t bypass_before = bsr_tap;
+    uint8_t bypass_after  = chain_length - 1 - bsr_tap;
+    uint16_t bsr_len      = 232; // from BSDL
+    uint16_t total_bits   = bypass_before + bsr_len + bypass_after;
 
+    USART_printf("bsr_tap=%u bypass_before=%u bypass_after=%u total=%u",
+                  bsr_tap, bypass_before, bypass_after, total_bits);
 
+    // Allocate full chain arrays
+    uint8_t bsr_data[( bsr_len    + 7) / 8];
+    uint8_t rd_data [(  bsr_len   + 7) / 8];
+    uint8_t chain_out[(total_bits + 7) / 8];
+    uint8_t chain_in [( total_bits + 7) / 8];
 
-static void set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value) {
-    uint32_t byte_index = bit_index / 8;
-    uint32_t bit_position = bit_index % 8;
+    // Helper to rebuild chain_out from bsr_data with bypass padding
+    #define BUILD_CHAIN() do { \
+        memset(chain_out, 0xFF, sizeof(chain_out)); \
+        for (uint16_t _i = 0; _i < bsr_len; _i++) { \
+            uint8_t _b = get_bit_in_byte_array(bsr_data, _i); \
+            set_bit_in_byte_array(chain_out, bypass_before + _i, _b); \
+        } \
+    } while(0)
 
-    if (value) {
-        array[byte_index] |= (1U << bit_position);
-    } else {
-        array[byte_index] &= ~(1U << bit_position);
-    }
-}
+    // Helper to extract bsr data from chain_in after a DR scan
+    #define EXTRACT_CHAIN() do { \
+        memset(rd_data, 0, sizeof(rd_data)); \
+        for (uint16_t _i = 0; _i < bsr_len; _i++) { \
+            uint8_t _b = get_bit_in_byte_array(chain_in, bypass_before + _i); \
+            set_bit_in_byte_array(rd_data, _i, _b); \
+        } \
+    } while(0)
 
-static uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index) {
-    uint32_t byte_index = bit_index / 8;
-    uint32_t bit_position = bit_index % 8;
+    // Safe initial state - all output drivers disabled
+    memset(bsr_data, 0xFF, sizeof(bsr_data));
+    set_bit_in_byte_array(bsr_data, controlBit, 0); // enable driver
+    set_bit_in_byte_array(bsr_data, outputBit,  1); // start HIGH
 
-    return (array[byte_index] >> bit_position) & 1U;
-}
+    // IR: SAMPLE/PRELOAD to target BSR TAP, BYPASS all others
+    // Use correct IR lengths per TAP type
+    JTAG_Scan_IR_Chain_VarLen(bsr_tap, 0x02);
+    BUILD_CHAIN();
+    JTAG_Scan_DR_Array(chain_out, NULL, total_bits);
 
-static void toggle_bit_in_byte_array(uint8_t *array, uint32_t bit_index){
-    uint8_t flippedBit = !get_bit_in_byte_array(array, bit_index);
-    set_bit_in_byte_array(array, bit_index, flippedBit);
-}
-
-void JTAG_Blink_F103_LED(void) {
-    const uint8_t controlBit = 160;   // PB0 control
-    const uint8_t outputBit  = 159;   // PB0 output
-    const uint16_t bsrLen    = 233;
-
-    uint8_t bsr_data[((bsrLen - 1) + 7) / 8];
-
-    memset(bsr_data, 0xFF, sizeof(bsr_data));   // safe state
-
-    nRST_LOW();
-    JTAG_Reset_TAP();
-
-    set_bit_in_byte_array(bsr_data, controlBit, 0);  // enable
-    set_bit_in_byte_array(bsr_data, outputBit, 1);   // PB0 HIGH
-
-    // Use the combined 9-bit opcode
-    JTAG_Scan_IR(0x2F, 9);                           // SAMPLE/PRELOAD
-    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);
-
-    JTAG_Scan_IR(0x0F, 9);                           // EXTEST
-    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);      // apply HIGH 
-
-    uint8_t rd_data[((bsrLen - 1) + 7) / 8];
+    // IR: EXTEST - take over pins
+    JTAG_Scan_IR_Chain_VarLen(bsr_tap, 0x00);
+    BUILD_CHAIN();
+    JTAG_Scan_DR_Array(chain_out, NULL, total_bits);
 
     while (1) {
-        // Drive LOW, then read it back
+        // Drive LOW
         set_bit_in_byte_array(bsr_data, outputBit, 0);
-        JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply LOW
-        JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // NOW capture settled input
+        BUILD_CHAIN();
+        JTAG_Scan_DR_Array(chain_out, NULL, total_bits);
 
-        uint8_t pb0_in_low = get_bit_in_byte_array(rd_data, 158); // input bit
-        USART_printf("PB0 input after LOW applied = %u", pb0_in_low);
+        // Read back - capture settled input
+        memset(chain_in, 0, sizeof(chain_in));
+        JTAG_Scan_DR_Array(chain_out, chain_in, total_bits);
+        EXTRACT_CHAIN();
 
-        for (int i = 120; i < 200; i++) {
-            uint8_t val = get_bit_in_byte_array(rd_data, i);
-            USART_printf("bit %d = %u", i, val);
-        }
+        uint8_t input_low = get_bit_in_byte_array(rd_data, inputBit);
+        USART_printf("Input after LOW = %u", input_low);
 
-        // Drive HIGH, then read it back
+        // Drive HIGH
         set_bit_in_byte_array(bsr_data, outputBit, 1);
-        JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply HIGH
-        JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // sample HIGH
+        BUILD_CHAIN();
+        JTAG_Scan_DR_Array(chain_out, NULL, total_bits);
 
-        uint8_t pb0_in_high = get_bit_in_byte_array(rd_data, 157);
-        USART_printf("PB0 input after HIGH applied = %u", pb0_in_high);
+        // Read back
+        memset(chain_in, 0, sizeof(chain_in));
+        JTAG_Scan_DR_Array(chain_out, chain_in, total_bits);
+        EXTRACT_CHAIN();
 
-        for (int i = 120; i < 200; i++) {
-            uint8_t val = get_bit_in_byte_array(rd_data, i);
-            USART_printf("bit %d = %u", i, val);
-        }
+        uint8_t input_high = get_bit_in_byte_array(rd_data, inputBit);
+        USART_printf("Input after HIGH = %u", input_high);
     }
 }
 
-void cmd_blink(void) {
-    USART_printf("Initiating Boundary Scan Takeover...");
-    //JTAG_Blink_F103_LED();
-    JTAG_Init_Chain();
-    //JTAG_Read_STM32F1_IDCODE();
+void JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction) {
+    // IR length per TAP based on detected IDCODEs
+    // DAP = 4 bits, BSR = 5 bits
+    uint8_t ir_lengths[8] = {0};
+    for (int i = 0; i < chain_length; i++) {
+        ir_lengths[i] = (chain_idcodes[i] == STM32F1_DAP_IDCODE) ? 4 : 5;
+    }
+
+    JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
+    JTAG_Shift_Bit(1, 0); // -> Select-IR-Scan
+    JTAG_Shift_Bit(0, 0); // -> Capture-IR
+    JTAG_Shift_Bit(0, 0); // -> Shift-IR
+
+    for (int tap = 0; tap < chain_length; tap++) {
+        uint8_t len = ir_lengths[tap];
+        for (int bit = 0; bit < len; bit++) {
+            uint8_t tdi = (tap == target_tap) ? 
+                          ((instruction >> bit) & 1) : 1;
+            uint8_t tms = (tap == chain_length-1 && 
+                           bit == len-1) ? 1 : 0;
+            JTAG_Shift_Bit(tms, tdi);
+        }
+    }
+
+    JTAG_Shift_Bit(1, 0); // Exit1-IR -> Update-IR
+    JTAG_Shift_Bit(0, 0); // Update-IR -> Idle
 }
+
+
+// ------------- CONFIG AND ERROR HANDLER ----------------
 
 /**
   * @brief System Clock Configuration
