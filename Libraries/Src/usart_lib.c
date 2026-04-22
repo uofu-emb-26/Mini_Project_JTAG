@@ -241,7 +241,7 @@ static uint16_t cmd_count = 0;
 /*
  * Processes and attempts to execute terminal commands.
  */
-void USART_Execute(char *input)
+__attribute__((weak)) void USART_Execute(char *input)
 {
     for (uint16_t i = 0; i < cmd_count; i++) {
         if (strcmp(input, cmd_list[i].name) == 0) { // Valid command

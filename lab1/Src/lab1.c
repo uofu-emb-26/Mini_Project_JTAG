@@ -102,6 +102,8 @@ static const USART_CMD commands[] = {
   {"demo",      cmd_demo,       "Enter project demonstration mode."}
 };
 
+uint8_t commands_count = sizeof(commands)/sizeof(commands[0]);
+
 // ------------------------------------------------------------------------------------
 
 // JTAG TAP State Machine Definitions
@@ -143,7 +145,7 @@ int main(void){
 
   InitLEDs();
   USART_Init(PB10_PB11, 115200);
-  USART_CMD_REG(commands, sizeof(commands)/sizeof(commands[0]));
+  USART_CMD_REG(commands, commands_count);
 
   JTAG_GPIO_Init();
   HAL_Delay(1000);
@@ -704,25 +706,71 @@ void JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction) {
 
 // ------------- DEMO FUNCTIONS --------------------------
 
-uint8_t DEMOMODE = 0;
+uint8_t DEMO_MODE = 0; // 0 or 1
+uint8_t demo_step = 0; // 0-n steps
 
-void USART_Prompt(void) {
-    if (DEMOMODE) {
-        USART_Clear();
-        USART_Print("================================");
-        USART_Print("=     STM32F072 JTAG DEMO      =");
-        USART_Print("================================");
-        USART_Print("");
-    }
-    else {
-        USART_Print(">| ");
-    }
+typedef struct {
+    const char *next_cmd;   // The command we're waiting to receive.
+    const char *message;    // This current step's message
+} DEMO_STEP_LIST;
+
+static const DEMO_STEP_LIST demo_steps[] = {
+    {"idcode",  "JTAG can do blah blah blah. The first thing to do is idcode.\r\nEnter 'idcode' to read the ID Code of the attached device."},
+    {"blink",   "Next up is to blink. Enter 'blink'."},
+};
+
+/*
+ * Prints a cute demo header banner to show we're in demo mode.
+ */
+void demo_header(void) {
+    USART_Clear();
+    USART_Print("================================");
+    USART_Print("=     STM32F072 JTAG DEMO      =");
+    USART_Print("================================");
+    USART_Print("");
 }
 
+/*
+ * Initiates demo mode, changing the header and printing demo instructions.
+ */
 void cmd_demo() {
-    DEMOMODE = 1;
+    DEMO_MODE = 1;
+    demo_header();
+    USART_Print(demo_steps[demo_step].message);
 }
 
+/*
+ * Modified USART_Execute with demo mode functionality:
+ *
+ * - Prints demo header
+ * - Advances demo step when correct command is entered
+ * - Prints demo message
+ */
+void USART_Execute(char *input)
+{
+    if (DEMO_MODE) demo_header();
+
+    for (uint16_t i = 0; i < commands_count; i++) {
+        if (strcmp(input, commands[i].name) == 0) { // Valid command
+
+            if (DEMO_MODE) {
+                if (strcmp(input, demo_steps[demo_step].next_cmd) == 0) {
+                    demo_step++;
+                }
+
+                USART_Print("%s\r\n", demo_steps[demo_step].message);
+            }
+            commands[i].function();
+            memset(input, 0, sizeof(input));
+            USART_Prompt();
+            return;
+        }
+    }
+
+    USART_Print("Invalid command: %s", input);
+    memset(input, 0, sizeof(input));
+    USART_Prompt();
+}
 
 // ------------- CONFIG AND ERROR HANDLER ----------------
 
