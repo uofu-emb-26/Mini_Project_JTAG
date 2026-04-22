@@ -460,9 +460,7 @@ void JTAG_Blink_F103_LED(void) {
     }
 }
 
-
 // -----------------MULTIPLE DEVICE CHAIN----------------
-
 
 // JTAG Scan IR for specific device in chain, BYPASS for others
 
@@ -512,8 +510,6 @@ void JTAG_Read_Chain_IDCODEs(uint32_t *idcodes, uint8_t num_devices) {
     JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
     JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
 }
-
-
 
 // Returns number of devices found and populates global chain_idcodes array, 
 // Also checks how long the chain is.
@@ -708,11 +704,23 @@ void JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction) {
 
 // ------------- DEMO FUNCTIONS --------------------------
 
+uint8_t DEMOMODE = 0;
+
+void USART_Prompt(void) {
+    if (DEMOMODE) {
+        USART_Clear();
+        USART_Print("================================");
+        USART_Print("=     STM32F072 JTAG DEMO      =");
+        USART_Print("================================");
+        USART_Print("");
+    }
+    else {
+        USART_Print(">| ");
+    }
+}
+
 void cmd_demo() {
-    USART_Clear();
-    USART_Print("================================");
-    USART_Print("=     STM32F072 JTAG DEMO      =");
-    USART_Print("================================");
+    DEMOMODE = 1;
 }
 
 

@@ -106,7 +106,7 @@ void USART_Print(const char *format, ...) {
 /*
  * Prompts the user for input with a terminal label.
  */
-void USART_Prompt() {
+__attribute__((weak)) void USART_Prompt() {
     USART_Print(">| ");
 }
 

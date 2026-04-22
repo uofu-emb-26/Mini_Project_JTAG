@@ -41,7 +41,7 @@ void        USART_Init(USART_PAIR pair, uint32_t baud_rate);
 void        USART_Tick(uint16_t *key_count, char *input);
 void        USART_Execute(char *input);
 void        USART_Print(const char *format, ...);
-void        USART_Prompt(void);
+void        USART_Prompt(void) __attribute__((weak));;
 void        USART_Clear();
 void        USART_CMD_HELP(void);
 
