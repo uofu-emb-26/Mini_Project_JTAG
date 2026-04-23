@@ -8,8 +8,8 @@
 #include "usart_lib.h"
 #include "gpio_lib.h"
 
-void process_valid_input(char *input, uint16_t *key_count, char new_char);
-void validate_char(uint16_t *key_count, char *input, char new_char);
+int process_valid_input(char *input, uint16_t *key_count, char new_char);
+int validate_char(uint16_t *key_count, char *input, char new_char);
 
 /*
  * Configures and enables USART peripheral on the specified pins.
@@ -136,7 +136,11 @@ void USART_Tick(uint16_t *key_count, char *input) {
         // Read character from register and store it
         char new_char = USART3 -> RDR;
 
-        validate_char(key_count, input, new_char);
+        if (validate_char(key_count, input, new_char) == 0) {
+            if (process_valid_input(input, key_count, new_char) == 0) {
+                USART_Execute(input);
+            }
+        }
     }
 }
 
@@ -151,30 +155,35 @@ void USART_Tick(uint16_t *key_count, char *input) {
  * - key_count: Memory location to store input length.
  * - input    : Memory location to store input characters.
  * - new_char : Character to be validated.
+ * 
+ * Outputs:
+ * - 0: Character is ready to be processed.
+ * - 1: Character should not be processed.
  */
-void validate_char(uint16_t *key_count, char *input, char new_char) {
+int validate_char(uint16_t *key_count, char *input, char new_char) {
 
     // Prompt start
     if ((*key_count) == 0) {
 
         // Initial backspaces: Ignored
-        if      (new_char == 0x7f) return;
+        if (new_char == 0x7f) return 1;
 
         // All other characters: Process and execute
-        else process_valid_input (input, key_count, new_char);
+        else return 0;
     }
     else {
 
         // Backspace: Remove last char from string and terminal
-        if      (new_char == 0x7f) {
+        if (new_char == 0x7f) {
             input[*key_count] = '\0';
             (*key_count)--;
             USART_printstr("\b \b");
+            return 1;
         }
 
         // All other inputs: Process and execute
         else {
-            process_valid_input(input, key_count, new_char);
+            return 0;
         }
     }
 }
@@ -187,8 +196,12 @@ void validate_char(uint16_t *key_count, char *input, char new_char) {
  * - key_count: Memory location containing input length.
  * - input    : Memory location containing input characters.
  * - new_char : Character to be added to input.
+ * 
+ * Outputs:
+ * - 0: Character is ready to be executed.
+ * - 1: Character should not be executed.
  */
-void process_valid_input(char *input, uint16_t *key_count, char new_char)
+int process_valid_input(char *input, uint16_t *key_count, char new_char)
 {
     input[*key_count] = new_char;
     USART_printc(new_char);
@@ -196,7 +209,6 @@ void process_valid_input(char *input, uint16_t *key_count, char new_char)
     // Check for end of command
     if (new_char == '\r')
     {
-
         // Eliminate leading spaces
         if(input[0] == 0x20) {
 
@@ -226,10 +238,11 @@ void process_valid_input(char *input, uint16_t *key_count, char new_char)
         input[*key_count] = '\0'; // Add terminator
         *key_count = 0;
         USART_Print(input);
-        USART_Execute(input);
+        return 0;
     }
     else
         (*key_count)++;
+        return 1;
 }
 
 // End of USART_Tick Helpers
