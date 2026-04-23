@@ -715,8 +715,10 @@ typedef struct {
 } DEMO_STEP_LIST;
 
 static const DEMO_STEP_LIST demo_steps[] = {
-    {"idcode",  "JTAG can do blah blah blah. The first thing to do is idcode.\r\nEnter 'idcode' to read the ID Code of the attached device."},
-    {"blink",   "Next up is to blink. Enter 'blink'."},
+    {"idcode",      "\r\nEnter 'idcode' to read the ID Code of the attached device."},
+    {"set board 0", "\r\nEnter 'set board 0' to set a pin on board 0."},
+    {"set board 1", "\r\nEnter 'set board 1' to set a pin on board 1."},
+    {"test short",  "\r\nEnter 'test short' to check for shorts."}
 };
 
 /*
