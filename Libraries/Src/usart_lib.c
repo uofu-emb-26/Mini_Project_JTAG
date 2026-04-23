@@ -129,6 +129,9 @@ void USART_Clear() {
  * - input    : Memory location to store input characters.
  */
 void USART_Tick(uint16_t *key_count, char *input) {
+    if ((USART3->ISR & USART_ISR_ORE) != 0) {
+        USART3->ICR |= USART_ICR_ORECF; 
+    }
 
     // If new character is received
     if ((USART3->ISR & USART_ISR_RXNE) != 0) {
@@ -247,14 +250,14 @@ __attribute__((weak)) void USART_Execute(char *input)
         if (strcmp(input, cmd_list[i].name) == 0) { // Valid command
             cmd_list[i].function();
 
-            memset(input, 0, sizeof(input));
+            input[0] = '\0';
             USART_Prompt();
             return;
         }
     }
 
     USART_Print("Invalid command: %s", input);
-    memset(input, 0, sizeof(input));
+    input[0] = '\0';
     USART_Prompt();
 }
 

@@ -275,31 +275,27 @@ static void toggle_bit_in_byte_array(uint8_t *array, uint32_t bit_index){
 //-------- Terminal command implementations -------------------------------------------------
 
 void cmd_idcode(void) {
-    nRST_LOW();
-    volatile uint32_t target_idcode = JTAG_Read_STM32F1_IDCODE();
-    USART_Print("IDCODE = 0x%08lX", target_idcode);
-
-    if (target_idcode == 0x00000000 || target_idcode == 0xFFFFFFFF) {
-        USART_Print("Read failed or no device detected.");
-    } else {
-        USART_Print("Valid IDCODE read.");
-    }
-    nRST_HIGH();
+    USART_Print("Scanning JTAG chain...");
+    
+    // Call auto-discovery parser
+    JTAG_Init_Chain();
 }
 
 void cmd_blink(void) {
-        JTAG_Init_Chain();
-     if (num_physical_devices == 0) {
-         USART_Print("Run idcode first");
-         return;
-     }
+    if (num_physical_devices == 0) {
+        JTAG_Init_Chain(); 
+    }
+    
+    if (num_physical_devices == 0) {
+        USART_Print("Error: No devices found to blink.");
+        return;
+    }
 
-    USART_Print("Initiating Boundary Scan Takeover...");
-    nRST_LOW();
+    USART_Print("Initiating Boundary Scan Takeover on Board 1...");
 
-    //JTAG_Blink_F103_LED();
-
-    JTAG_Blink_F103_LED_Chain(1, PB0_CONTROL, PB0_OUTPUT, PB0_INPUT);
+    // Target device index 1 (the second board in the chain)
+    // Note: If only 1 board plugged in, change this to 0
+    JTAG_Blink_F103_LED_Chain(0, PB0_CONTROL, PB0_OUTPUT, PB0_INPUT);
 }
 
 // -------------------SINGLE DEVICE BASIC FUNCTIONS------------------
@@ -410,55 +406,51 @@ void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits) 
 }
 
 void JTAG_Blink_F103_LED(void) {
-    const uint8_t controlBit = 160;   // PB0 control
-    const uint8_t outputBit  = 159;   // PB0 output
-    const uint16_t bsrLen    = 233;
+    // 1. Bit Mapping (including the +1 ARM Cortex Bypass offset)
+    const uint16_t controlBit       = 160; // PB0 Control (Cell 159 + 1)
+    const uint16_t outputBit        = 159; // PB0 Data (Cell 158 + 1)
+    const uint16_t boundryBitLength = 233; // 232 BSR bits + 1 Bypass bit
 
-    uint8_t bsr_data[((bsrLen - 1) + 7) / 8];
+    // 2. Safely allocate exactly 30 bytes to hold 233 bits
+    uint8_t bsr_data[30];
 
-    memset(bsr_data, 0xFF, sizeof(bsr_data));   // safe state
+    // 3. Safe State: Fill with 1s to disable all internal pin connections
+    for (int i = 0; i < 30; i++) {
+        bsr_data[i] = 0xFF;
+    }
 
+    // 4. Arm PB0: Force the control bit to 0 to enable the output driver
+    set_bit_in_byte_array(bsr_data, controlBit, 0);
+
+    // 5. Connect Under Reset
+    // Hold the ARM processor in reset so it can't fight our JTAG takeover
     nRST_LOW();
     JTAG_Reset_TAP();
 
-    set_bit_in_byte_array(bsr_data, controlBit, 0);  // enable
-    set_bit_in_byte_array(bsr_data, outputBit, 1);   // PB0 HIGH
+    // 6. Preload Phase
+    // IR Scan 0x2F: Cortex = BYPASS, Boundary Scan = SAMPLE/PRELOAD
+    JTAG_Scan_IR(0x2F, 9);
+    JTAG_Scan_DR_Array(bsr_data, NULL, boundryBitLength);
 
-    // Use the combined 9-bit opcode
-    JTAG_Scan_IR(0x2F, 9);                           // SAMPLE/PRELOAD
-    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);
+    // 7. Hijack Phase
+    // IR Scan 0x0F: Cortex = BYPASS, Boundary Scan = EXTEST
+    JTAG_Scan_IR(0x0F, 9);
 
-    JTAG_Scan_IR(0x0F, 9);                           // EXTEST
-    JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);      // apply HIGH 
+    //USART_println("\r\n[JTAG] Single-Chip EXTEST Hijack Successful. Blinking PB0...");
+    //USART_println("(Press the physical Reset button on the Master board to stop)");
+    USART_Print("\r\n[JTAG] Single-Chip EXTEST Hijack Successful. Blinking PB0...");
+    USART_Print("(Press the physical Reset button on the Master board to stop)");
 
-    uint8_t rd_data[((bsrLen - 1) + 7) / 8];
-
-    while (1) {
-        // Drive LOW, then read it back
-        set_bit_in_byte_array(bsr_data, outputBit, 0);
-        JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply LOW
-        JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // NOW capture settled input
-
-        uint8_t pb0_in_low = get_bit_in_byte_array(rd_data, 158); // input bit
-        USART_Print("PB0 input after LOW applied = %u", pb0_in_low);
-
-        for (int i = 120; i < 200; i++) {
-            uint8_t val = get_bit_in_byte_array(rd_data, i);
-            USART_Print("bit %d = %u", i, val);
-        }
-
-        // Drive HIGH, then read it back
-        set_bit_in_byte_array(bsr_data, outputBit, 1);
-        JTAG_Scan_DR_Array(bsr_data, NULL, bsrLen);     // apply HIGH
-        JTAG_Scan_DR_Array(bsr_data, rd_data, bsrLen);  // sample HIGH
-
-        uint8_t pb0_in_high = get_bit_in_byte_array(rd_data, 157);
-        USART_Print("PB0 input after HIGH applied = %u", pb0_in_high);
-
-        for (int i = 120; i < 200; i++) {
-            uint8_t val = get_bit_in_byte_array(rd_data, i);
-            USART_Print("bit %d = %u", i, val);
-        }
+    // 8. The Puppet Loop
+    while(1) {
+        // Toggle the data bit for PB0
+        toggle_bit_in_byte_array(bsr_data, outputBit);
+        
+        // Push the updated 233-bit array across the wire
+        JTAG_Scan_DR_Array(bsr_data, NULL, boundryBitLength);
+        
+        // Wait 200ms
+        HAL_Delay(200); 
     }
 }
 
@@ -570,15 +562,18 @@ void JTAG_Init_Chain(void) {
     // Each STM32F1 appears as DAP then BSR, so look for those pairs in the IDCODE list
     num_physical_devices = 0;
     for (int i = 0; i < chain_length - 1; i++) {
-        if (chain_idcodes[i]   == STM32F1_DAP_IDCODE &&
-            chain_idcodes[i+1] == STM32F1_BSR_IDCODE) {            
+        if (chain_idcodes[i]   == STM32F1_BSR_IDCODE &&
+            chain_idcodes[i+1] == STM32F1_DAP_IDCODE) {            
             
-            devices[num_physical_devices].dap_idcode  = chain_idcodes[i];
-            devices[num_physical_devices].bsr_idcode  = chain_idcodes[i+1];
-            devices[num_physical_devices].dap_tap_index = i;
-            devices[num_physical_devices].bsr_tap_index = i+1;
+            // FIX: Assign the indices correctly based on the new order
+            devices[num_physical_devices].bsr_idcode  = chain_idcodes[i];
+            devices[num_physical_devices].dap_idcode  = chain_idcodes[i+1];
+            
+            devices[num_physical_devices].bsr_tap_index = i;
+            devices[num_physical_devices].dap_tap_index = i+1;
+            
             num_physical_devices++;
-            i++; // skip the BSR TAP we just consumed
+            i++; // skip the DAP TAP we just consumed
         }
     }
 
@@ -673,6 +668,8 @@ void JTAG_Blink_F103_LED_Chain(uint8_t device_index,
 
         uint8_t input_high = get_bit_in_byte_array(rd_data, inputBit);
         USART_Print("Input after HIGH = %u", input_high);
+
+        HAL_Delay(500);
     }
 }
 
@@ -756,19 +753,29 @@ void USART_Execute(char *input)
             if (DEMO_MODE) {
                 if (strcmp(input, demo_steps[demo_step].next_cmd) == 0) {
                     demo_step++;
+                    // Check if the demo is finished
+                    if (demo_step >= (sizeof(demo_steps) / sizeof(demo_steps[0]))) {
+                        DEMO_MODE = 0;
+                        demo_step = 0;
+                        USART_Print("Demo complete! Returning to normal mode.\r\n");
+                    }
                 }
-
-                USART_Print("%s\r\n", demo_steps[demo_step].message);
+                // Only print the next message if we are still in demo mode
+                if (DEMO_MODE) {
+                    USART_Print("%s\r\n", demo_steps[demo_step].message);
+                }
             }
             commands[i].function();
-            memset(input, 0, sizeof(input));
+            //memset(input, 0, sizeof(input));
+            input[0] = '\0';
             USART_Prompt();
             return;
         }
     }
 
     USART_Print("Invalid command: %s", input);
-    memset(input, 0, sizeof(input));
+    //memset(input, 0, sizeof(input));
+    input[0] = '\0';
     USART_Prompt();
 }
 
