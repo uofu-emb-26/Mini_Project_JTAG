@@ -103,7 +103,7 @@ static const USART_CMD commands[] = {
   {"idcode",    cmd_idcode,     "Retrieve IDCODE from connected device."},
   {"setboard0", set_board_0,    "Blink the LED on board 0"},
   {"setboard1", set_board_1,    "Blink the LED on board 1"},
-  {"shorted",   is_shorted,     "Is PB0 and PB1 shorted"},
+  {"short",     is_shorted,     "Is PB0 and PB1 shorted"},
   {"demo",      cmd_demo,       "Enter project demonstration mode."}
 };
 
@@ -887,9 +887,9 @@ typedef struct {
 
 static const DEMO_STEP_LIST demo_steps[] = {
     {"idcode",      "\r\nEnter 'idcode' to read the ID Code of the attached device."},
-    {"set board 0", "\r\nEnter 'set board 0' to set a pin on board 0."},
-    {"set board 1", "\r\nEnter 'set board 1' to set a pin on board 1."},
-    {"test short",  "\r\nEnter 'test short' to check for shorts."}
+    {"set board 0", "\r\nEnter 'setboard 0' to set a pin on board 0."},
+    {"set board 1", "\r\nEnter 'setboard 1' to set a pin on board 1."},
+    {"test short",  "\r\nEnter 'short' to check for shorts."}
 };
 
 /*
