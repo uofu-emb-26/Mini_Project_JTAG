@@ -8,8 +8,11 @@
 #include "usart_lib.h"
 #include "gpio_lib.h"
 
-int process_valid_input(char *input, uint16_t *key_count, char new_char);
-int validate_char(uint16_t *key_count, char *input, char new_char);
+int input_is_command(char *input, uint16_t *key_count, char new_char);
+int input_is_valid(uint16_t *key_count, char *input, char new_char);
+
+static const USART_CMD *cmd_list = NULL;
+static uint16_t cmd_count = 0;
 
 /*
  * Configures and enables USART peripheral on the specified pins.
@@ -19,8 +22,8 @@ int validate_char(uint16_t *key_count, char *input, char new_char);
  * - pair     : GPIO port, pin number, and alternate function for TX + RX.
  * - baud_rate: Desired baud rate. This should generally be 115200.
  */
-void USART_Init(USART_PAIR pair, uint32_t baud_rate) {
-
+void USART_Init(USART_PAIR pair, uint32_t baud_rate)
+{
     __HAL_RCC_USART3_CLK_ENABLE();
     
     GPIO_InitTypeDef initTX = {pair.tx,
@@ -80,7 +83,8 @@ void USART_printstr(const char *input)
 /*
  * Prints the provided string to terminal on a new line.
  */
-void USART_println(const char *input) {
+void USART_println(const char *input)
+{
     USART_printstr("\r\n");
     USART_printstr(input);
 }
@@ -92,7 +96,8 @@ void USART_println(const char *input) {
  * - format  : Literal text and format specifiers.
  * - ...     : Data to fill format specifiers.
  */
-void USART_Print(const char *format, ...) {
+void USART_Print(const char *format, ...)
+{
     va_list args;
     char output[256];
 
@@ -106,14 +111,16 @@ void USART_Print(const char *format, ...) {
 /*
  * Prompts the user for input with a terminal label.
  */
-__attribute__((weak)) void USART_Prompt() {
+__attribute__((weak)) void USART_Prompt()
+{
     USART_Print(">| ");
 }
 
 /*
  * Clears terminal display via escape sequence.
  */
-void USART_Clear() {
+void USART_Clear()
+{
     USART_printstr("\033"); // ASCII ESC
     USART_printstr("\[2J"); // Clears visible screen
     USART_printstr("\033"); // ASCII ESC
@@ -128,16 +135,16 @@ void USART_Clear() {
  * - key_count: Memory location to store input length.
  * - input    : Memory location to store input characters.
  */
-void USART_Tick(uint16_t *key_count, char *input) {
-
+void USART_Tick(uint16_t *key_count, char *input)
+{
     // If new character is received
     if ((USART3->ISR & USART_ISR_RXNE) != 0) {
 
         // Read character from register and store it
         char new_char = USART3 -> RDR;
 
-        if (validate_char(key_count, input, new_char) == 0) {
-            if (process_valid_input(input, key_count, new_char) == 0) {
+        if (input_is_valid(key_count, input, new_char) == 0) {
+            if (input_is_command(input, key_count, new_char) == 0) {
                 USART_Execute(input);
             }
         }
@@ -160,8 +167,8 @@ void USART_Tick(uint16_t *key_count, char *input) {
  * - 0: Character is ready to be processed.
  * - 1: Character should not be processed.
  */
-int validate_char(uint16_t *key_count, char *input, char new_char) {
-
+int input_is_valid(uint16_t *key_count, char *input, char new_char)
+{
     // Prompt start
     if ((*key_count) == 0) {
 
@@ -201,7 +208,7 @@ int validate_char(uint16_t *key_count, char *input, char new_char) {
  * - 0: Character is ready to be executed.
  * - 1: Character should not be executed.
  */
-int process_valid_input(char *input, uint16_t *key_count, char new_char)
+int input_is_command(char *input, uint16_t *key_count, char new_char)
 {
     input[*key_count] = new_char;
     USART_printc(new_char);
@@ -248,9 +255,6 @@ int process_valid_input(char *input, uint16_t *key_count, char new_char)
 // End of USART_Tick Helpers
 //---------------------------------------------------------------------------------
 
-static const USART_CMD *cmd_list = NULL;
-static uint16_t cmd_count = 0;
-
 /*
  * Processes and attempts to execute terminal commands.
  */
@@ -274,7 +278,8 @@ __attribute__((weak)) void USART_Execute(char *input)
 /*
  * Binds terminal command strings to functions.
  */
-void USART_CMD_REG(const USART_CMD *cmds, uint16_t count) {
+void USART_CMD_REG(const USART_CMD *cmds, uint16_t count)
+{
     cmd_list  = cmds;
     cmd_count = count;
 }
@@ -282,7 +287,8 @@ void USART_CMD_REG(const USART_CMD *cmds, uint16_t count) {
 /*
  * Lists all valid terminal commands.
  */
-void USART_CMD_HELP() {
+void USART_CMD_HELP()
+{
     USART_Print("Command - Description");
     USART_Print("=====================");
 
