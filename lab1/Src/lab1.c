@@ -52,6 +52,11 @@ void            JTAG_Blink_F103_LED(void);
 void            JTAG_Blink_F103_LED_Chain(uint8_t device_index, uint8_t controlBit, uint8_t outputBit, uint8_t inputBit);
 void            JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction);
 void            JTAG_Set_Chain(uint8_t device_index, uint8_t controlBit, uint8_t outputBit, uint8_t inputBit, uint8_t bitValue);
+//void           JTAG_Check_Short(uint8_t device_index, uint8_t controlBit, uint8_t outputBit, uint8_t inputBit, uint8_t bitValue);
+void JTAG_Check_Short(uint8_t device_index,
+                      uint8_t controlBit,
+                      uint8_t outputBit,
+                      uint8_t inputBit);
 
 void            cmd_help(void);
 void            cmd_idcode(void);
@@ -306,7 +311,7 @@ void set_board_1(void) {
 void is_shorted(void)
 {
     JTAG_Init_Chain();
-    JTAG_Check_Short(0, PB0_CONTROL, PB0_OUTPUT, PB0_INPUT, 1);
+    JTAG_Check_Short(0, PB0_CONTROL, PB0_OUTPUT, PB0_INPUT);
 }
 
 // -------------------SINGLE DEVICE BASIC FUNCTIONS------------------
