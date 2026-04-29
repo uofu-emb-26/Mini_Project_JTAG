@@ -34,6 +34,11 @@ DISCOVERY - PERIPHERAL
      PC7  - JTAG TDO
 ```
 
+## Diagram
+<img width="1397" height="822" alt="TE_diagram" src="https://github.com/user-attachments/assets/cdfaf4ed-ac58-48de-abd2-76924a9f82f3" />
+
+
+
 ## Commands
 Commands are entered into the USART terminal to operate this device.
 
