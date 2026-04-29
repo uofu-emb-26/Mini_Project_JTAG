@@ -60,6 +60,9 @@ void USART_Init(USART_PAIR pair, uint32_t baud_rate)
 
 /*
  * Prints the provided character to terminal.
+ *
+ * Parameters:
+ * - input   : The character to be printed.
  */
 void USART_printc(char input)
 {
@@ -72,6 +75,9 @@ void USART_printc(char input)
 
 /*
  * Prints the provided string to terminal.
+ *
+ * Parameters:
+ * - input   : The string to be printed.
  */
 void USART_printstr(const char *input)
 {
@@ -82,6 +88,9 @@ void USART_printstr(const char *input)
 
 /*
  * Prints the provided string to terminal on a new line.
+ *
+ * Parameters:
+ * - input   : The string to be printed.
  */
 void USART_println(const char *input)
 {
@@ -95,11 +104,13 @@ void USART_println(const char *input)
  * Parameters:
  * - format  : Literal text and format specifiers.
  * - ...     : Data to fill format specifiers.
+ * 
+ * Example: USART_Print("String %d: %s", 1, "str") prints "String 1: str".
  */
 void USART_Print(const char *format, ...)
 {
     va_list args;
-    char output[256];
+    char output[256]; // Note: May pose an issue when printing long strings.
 
     va_start(args, format);
     vsnprintf(output, sizeof(output), format, args);
@@ -129,11 +140,12 @@ void USART_Clear()
 
 /*
  * On terminal command entry, reads newest character from RDR register
- * and proceeds to input validation.
+ * and proceeds to input validation. This function should be called in
+ * the relevant USART IRQHandler.
  * 
  * Parameters:
- * - key_count: Memory location to store input length.
- * - input    : Memory location to store input characters.
+ * - key_count: Total length of current input string.
+ * - input    : Current input string.
  */
 void USART_Tick(uint16_t *key_count, char *input)
 {
@@ -155,70 +167,59 @@ void USART_Tick(uint16_t *key_count, char *input)
 // USART_Tick Helpers
 
 /*
- * Given a terminal input character, performs validation checks
- * and executes valid input.
+ * Processes special terminal input characters and reports if input
+ * is executable.
  * 
  * Parameters:
- * - key_count: Memory location to store input length.
- * - input    : Memory location to store input characters.
+ * - key_count: Total length of current input string.
+ * - input    : Current input string.
  * - new_char : Character to be validated.
  * 
  * Outputs:
- * - 0: Character is ready to be processed.
- * - 1: Character should not be processed.
+ * - 0: Character is executable.
+ * - 1: Character is not executable.
  */
 int input_is_valid(uint16_t *key_count, char *input, char new_char)
 {
-    // Prompt start
-    if ((*key_count) == 0) {
+    if ((*key_count) == 0) { // First character of string
 
         // Initial backspaces: Ignored
         if (new_char == 0x7f) return 1;
 
-        // All other characters: Process and execute
         else return 0;
     }
     else {
-
-        // Backspace: Remove last char from string and terminal
-        if (new_char == 0x7f) {
-            input[*key_count] = '\0';
+        if (new_char == 0x7f) { // Backspace
+            input[*key_count] = '\0'; // Replace final char with terminator
             (*key_count)--;
-            USART_printstr("\b \b");
+            USART_printstr("\b \b"); // Erase character from terminal
             return 1;
         }
-
-        // All other inputs: Process and execute
-        else {
-            return 0;
-        }
+        else return 0;
     }
 }
 
 /*
- * Given a valid terminal input character, adds it to input string.
- * If input ends command, attempts to execute that command.
+ * Checks if terminal input string is a command, and cleans leading and
+ * trailing spaces of commands.
  * 
  * Parameters:
- * - key_count: Memory location containing input length.
- * - input    : Memory location containing input characters.
- * - new_char : Character to be added to input.
+ * - key_count: Total length of current input string.
+ * - input    : Current input string.
+ * - new_char : Character to be validated.
  * 
  * Outputs:
- * - 0: Character is ready to be executed.
- * - 1: Character should not be executed.
+ * - 0: String is executable.
+ * - 1: String is not executable.
  */
 int input_is_command(char *input, uint16_t *key_count, char new_char)
 {
     input[*key_count] = new_char;
     USART_printc(new_char);
 
-    // Check for end of command
-    if (new_char == '\r')
-    {
+    if (new_char == '\r') { // End of command
         // Eliminate leading spaces
         if(input[0] == 0x20) {
-
             // Find the first non-space character
             char *first_non_space = input; // Start at input start
             uint16_t input_end = *key_count;
@@ -247,9 +248,10 @@ int input_is_command(char *input, uint16_t *key_count, char new_char)
         USART_Print(input);
         return 0;
     }
-    else
+    else {
         (*key_count)++;
         return 1;
+    }
 }
 
 // End of USART_Tick Helpers
@@ -257,6 +259,9 @@ int input_is_command(char *input, uint16_t *key_count, char new_char)
 
 /*
  * Processes and attempts to execute terminal commands.
+ * 
+ * Parameters:
+ * - input   : String potentially containing a command.
  */
 __attribute__((weak)) void USART_Execute(char *input)
 {
@@ -276,7 +281,11 @@ __attribute__((weak)) void USART_Execute(char *input)
 }
 
 /*
- * Binds terminal command strings to functions.
+ * Binds terminal command strings to functions at compile time.
+ * 
+ * Parameters:
+ * - cmds    : List of commands, the functions they execute, and a brief description.
+ * - count   : Number of commands in cmds.
  */
 void USART_CMD_REG(const USART_CMD *cmds, uint16_t count)
 {
@@ -285,7 +294,7 @@ void USART_CMD_REG(const USART_CMD *cmds, uint16_t count)
 }
 
 /*
- * Lists all valid terminal commands.
+ * Prints all valid terminal commands to terminal.
  */
 void USART_CMD_HELP()
 {
