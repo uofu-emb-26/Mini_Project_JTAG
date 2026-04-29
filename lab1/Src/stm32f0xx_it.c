@@ -1,4 +1,3 @@
-#include "main.h"
 #include "stm32f0xx_hal.h"
 #include "stm32f0xx_it.h"
 #include "usart_lib.h"

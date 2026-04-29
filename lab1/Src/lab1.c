@@ -6,104 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
-// PC0: TCK, PC5: TMS, PC6: TDI, PC7: TDO, PC4: nRST, PC8 : JTRST
-#define TCK_HIGH()  (GPIOC->BSRR = (1U << 0))
-#define TCK_LOW()   (GPIOC->BSRR = (1U << (0 + 16)))
-
-#define TMS_HIGH()  (GPIOC->BSRR = (1U << 5))
-#define TMS_LOW()   (GPIOC->BSRR = (1U << (5 + 16)))
-#define TMS_WRITE(b) do { if(b) TMS_HIGH(); else TMS_LOW(); } while(0)
-
-#define TDI_HIGH()  (GPIOC->BSRR = (1U << 6))
-#define TDI_LOW()   (GPIOC->BSRR = (1U << (6 + 16)))
-#define TDI_WRITE(b) do { if(b) TDI_HIGH(); else TDI_LOW(); } while(0)
-
-#define TDO_READ()  ((GPIOC->IDR & (1U << 7)) != 0)
-
-#define nRST_HIGH()  (GPIOC->BSRR = (1U << 4))
-
-#define nRST_LOW()   (GPIOC->BSRR = (1U << (4 + 16)))
-
-#define JTRST_HIGH()  (GPIOC->BSRR = (1U << 8))
-#define JTRST_LOW()   (GPIOC->BSRR = (1U << (8 + 16)))
-
-// Pin definitions from BSDL
-#define PB0_CONTROL   159
-#define PB0_OUTPUT    158
-#define PB0_INPUT     157
-
-// Function Declaration
-
-void            SystemClock_Config(void);
-void            JTAG_GPIO_Init(void);
-void            JTAG_Delay(void);
-uint8_t         JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit);
-void            JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits);
-uint32_t        JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits);
-void            JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits);
-uint32_t        JTAG_Read_IDCODE(void);
-uint32_t        JTAG_Read_STM32F1_IDCODE(void);
-void            JTAG_Read_Chain_IDCODEs(uint32_t *idcodes, uint8_t num_devices);
-uint8_t         JTAG_Detect_Chain_Length(void);
-void            JTAG_Init_Chain(void);
-static uint8_t  get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index);
-static void     set_bit_in_byte_array(uint8_t *array,uint32_t bit_index, uint8_t value);
-void            JTAG_Blink_F103_LED(void);
-void            JTAG_Blink_F103_LED_Chain(uint8_t device_index, uint8_t controlBit, uint8_t outputBit, uint8_t inputBit);
-void            JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction);
-void            JTAG_Set_Chain(uint8_t device_index, uint8_t controlBit, uint8_t outputBit, uint8_t inputBit, uint8_t bitValue);
-//void           JTAG_Check_Short(uint8_t device_index, uint8_t controlBit, uint8_t outputBit, uint8_t inputBit, uint8_t bitValue);
-void JTAG_Check_Short(uint8_t device_index,
-                      uint8_t controlBit,
-                      uint8_t outputBit,
-                      uint8_t inputBit);
-
-void            cmd_help(void);
-void            cmd_idcode(void);
-void            set_board_0(void);
-void            set_board_1(void);
-void            is_shorted(void);
-void            cmd_demo(void);
-// ------------------------------------------------------------------------------------
-// JTAG Chain Detection and Management
-
-uint8_t  chain_length = 0;
-uint32_t chain_idcodes[8];
-
-// Each STM32F1 has 2 TAPs: DAP + Boundary Scan
-#define TAPS_PER_STM32F1    2
-#define STM32F1_DAP_IDCODE  0x3BA00477
-#define STM32F1_BSR_IDCODE  0x16410041
-
-typedef struct {
-    uint32_t dap_idcode;
-    uint32_t bsr_idcode;
-    uint8_t  dap_tap_index; // position in chain
-    uint8_t  bsr_tap_index;
-} STM32F1_Device_t;
-
-STM32F1_Device_t devices[4];
-uint8_t num_physical_devices = 0;
-
-
-const char* decode_device(uint32_t idcode) {
-    switch(idcode) {
-        case 0x16410041: return "STM32F103 confirmed";
-        case 0x00000000: return "Error: TDO stuck LOW";
-        case 0xFFFFFFFF: return "Error: TDO stuck HIGH";
-        default:         return "Unknown device";
-    }
-}
-// ---------------------------------------------------------------------
-
-// ------------------------------------------------------------------------------------
-/*
- * USART Terminal Command List
- * 
- * Pair a string with a function here to allow that function to be called
- * from the terminal.
- */
-static const USART_CMD commands[] = {
+const USART_CMD commands[] = {
   {"help",      USART_CMD_HELP, "List all terminal commands."},
   {"idcode",    cmd_idcode,     "Retrieve IDCODE from connected device."},
   {"setboard0", set_board_0,    "Blink the LED on board 0"},
@@ -111,42 +14,18 @@ static const USART_CMD commands[] = {
   {"short",     is_shorted,     "Is PB0 and PB1 shorted"},
   {"demo",      cmd_demo,       "Enter project demonstration mode."}
 };
-
-uint8_t commands_count = sizeof(commands)/sizeof(commands[0]);
-
-// ------------------------------------------------------------------------------------
-
-// JTAG TAP State Machine Definitions
-typedef enum {
-    TAP_TEST_LOGIC_RESET = 0,
-    TAP_RUN_TEST_IDLE,
-    TAP_SELECT_DR_SCAN,
-    TAP_CAPTURE_DR,
-    TAP_SHIFT_DR,
-    TAP_EXIT1_DR,
-    TAP_PAUSE_DR,
-    TAP_EXIT2_DR,
-    TAP_UPDATE_DR,
-    TAP_SELECT_IR_SCAN,
-    TAP_CAPTURE_IR,
-    TAP_SHIFT_IR,
-    TAP_EXIT1_IR,
-    TAP_PAUSE_IR,
-    TAP_EXIT2_IR,
-    TAP_UPDATE_IR
-} JTAG_State_t;
-
-// Global variable to track
-JTAG_State_t current_tap_state = TAP_TEST_LOGIC_RESET;
-
-void JTAG_Target_Reset(void);
+const uint8_t     commands_count       = sizeof(commands) / sizeof(commands[0]);
+JTAG_State_t      current_tap_state    = TAP_TEST_LOGIC_RESET;
+uint8_t           num_physical_devices = 0;
+uint8_t           chain_length         = 0;
+uint32_t          chain_idcodes[8];
+STM32F1_Device_t  devices[4];
 
 /**
   * @brief  The application entry point.
   * @retval int
   */
-int main(void){
-  
+int main(void) {
   HAL_Init();
   SystemClock_Config();
 
@@ -165,15 +44,46 @@ int main(void){
   }
 }
 
-void JTAG_Target_Reset(void)
-{
-    nRST_LOW();
-    HAL_Delay(20);
-    nRST_HIGH();
-    HAL_Delay(20);
+//-------- Helper Functions --------
+
+void set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value) {
+    uint32_t byte_index = bit_index / 8;
+    uint32_t bit_position = bit_index % 8;
+
+    if (value) {
+        array[byte_index] |= (1U << bit_position);
+    } else {
+        array[byte_index] &= ~(1U << bit_position);
+    }
 }
 
-//------------------SET-UP AND CORE FUNCTION---------------------------------------------
+ uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index) {
+    uint32_t byte_index = bit_index / 8;
+    uint32_t bit_position = bit_index % 8;
+
+    return (array[byte_index] >> bit_position) & 1U;
+}
+
+void toggle_bit_in_byte_array(uint8_t *array, uint32_t bit_index) {
+    uint8_t flippedBit = !get_bit_in_byte_array(array, bit_index);
+    set_bit_in_byte_array(array, bit_index, flippedBit);
+}
+
+const char* decode_device(uint32_t idcode) {
+    switch(idcode) {
+        case 0x16410041: return "STM32F103 confirmed";
+        case 0x00000000: return "Error: TDO stuck LOW";
+        case 0xFFFFFFFF: return "Error: TDO stuck HIGH";
+        default:         return "Unknown device";
+    }
+}
+
+void HAL_RCC_GPIOC_CLK_Enable()
+{
+  RCC->AHBENR |= RCC_AHBENR_GPIOCEN; //set IOPCEN bit 
+}
+
+//------------------ SET-UP AND CORE FUNCTION ---------------------------------------------
 
 // JTAG Delay Function, 20 is enough for 1MHz
 void JTAG_Delay(void){
@@ -182,7 +92,6 @@ void JTAG_Delay(void){
     }
 }
 
-// JTAG GPIO Init
 void JTAG_GPIO_Init(void) {
     // Enable RCC Clock for GPIOC
     RCC->AHBENR |= RCC_AHBENR_GPIOCEN;
@@ -216,7 +125,6 @@ void JTAG_GPIO_Init(void) {
     GPIOC->BSRR = (1U << (0 + 16)) | (1U << (6 + 16)); // Reset PC0(TCK) and PC6(TDI) Low
 }
 
-// JTAG Shift Function
 uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit) {
     uint8_t tdo_bit;
 
@@ -257,28 +165,7 @@ void JTAG_Reset_TAP(void) {
     current_tap_state = TAP_RUN_TEST_IDLE;
 }
 
-void set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value) {
-    uint32_t byte_index = bit_index / 8;
-    uint32_t bit_position = bit_index % 8;
 
-    if (value) {
-        array[byte_index] |= (1U << bit_position);
-    } else {
-        array[byte_index] &= ~(1U << bit_position);
-    }
-}
-
- uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index) {
-    uint32_t byte_index = bit_index / 8;
-    uint32_t bit_position = bit_index % 8;
-
-    return (array[byte_index] >> bit_position) & 1U;
-}
-
-static void toggle_bit_in_byte_array(uint8_t *array, uint32_t bit_index){
-    uint8_t flippedBit = !get_bit_in_byte_array(array, bit_index);
-    set_bit_in_byte_array(array, bit_index, flippedBit);
-}
 
 
 
@@ -565,7 +452,6 @@ uint8_t JTAG_Detect_Chain_Length(void) {
     return num_devices;
 }
 
-
 void JTAG_Init_Chain(void) {
     nRST_LOW();
 
@@ -621,9 +507,9 @@ void JTAG_Blink_F103_LED_Chain(uint8_t device_index,
 
     // Allocate full chain arrays
     uint8_t bsr_data[( bsr_len    + 7) / 8];
-    uint8_t rd_data [(  bsr_len   + 7) / 8];
+    uint8_t rd_data [( bsr_len    + 7) / 8];
     uint8_t chain_out[(total_bits + 7) / 8];
-    uint8_t chain_in [( total_bits + 7) / 8];
+    uint8_t chain_in [(total_bits + 7) / 8];
 
     // Helper to rebuild chain_out from bsr_data with bypass padding
     #define BUILD_CHAIN() do { \
@@ -697,9 +583,9 @@ void JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction) {
     }
 
     JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
-    JTAG_Shift_Bit(1, 0); // -> Select-IR-Scan
-    JTAG_Shift_Bit(0, 0); // -> Capture-IR
-    JTAG_Shift_Bit(0, 0); // -> Shift-IR
+    JTAG_Shift_Bit(1, 0); // Select-IR-Scan
+    JTAG_Shift_Bit(0, 0); // Capture-IR
+    JTAG_Shift_Bit(0, 0); // Shift-IR
 
     for (int tap = 0; tap < chain_length; tap++) {
         uint8_t len = ir_lengths[tap];
@@ -739,11 +625,6 @@ void JTAG_Set_Chain(uint8_t device_index,
     uint8_t chain_out[(total_bits + 7) / 8];
     uint8_t chain_in [( total_bits + 7) / 8];
 
-    //         for (int i = 120; i < 200; i++) {
-    //     uint8_t val = get_bit_in_byte_array(bsr_data, i);
-    //     USART_Print("bit %d = %u", i, val);
-    // }
-
     // Helper to rebuild chain_out from bsr_data with bypass padding
     #define BUILD_CHAIN() do { \
         memset(chain_out, 0xFF, sizeof(chain_out)); \
@@ -777,7 +658,6 @@ void JTAG_Set_Chain(uint8_t device_index,
     JTAG_Scan_IR_Chain_VarLen(bsr_tap, 0x00);
     BUILD_CHAIN();
     JTAG_Scan_DR_Array(chain_out, NULL, total_bits);
-
     
     // Drive LOW
     set_bit_in_byte_array(bsr_data, outputBit, bitValue);
@@ -791,21 +671,12 @@ void JTAG_Set_Chain(uint8_t device_index,
 
     uint8_t new_pin_value = get_bit_in_byte_array(rd_data, inputBit);
     USART_Print("Value of input bit %u is now %u", inputBit, new_pin_value);
-
-    // for (int i = 120; i < 200; i++) {
-    //     uint8_t val = get_bit_in_byte_array(chain_out, i);
-    //     USART_Print("bit %d = %u", i, val);
-    // }
 }
 
 void JTAG_Check_Short(uint8_t device_index,
                       uint8_t controlBit,
                       uint8_t outputBit,
                       uint8_t inputBit) {
-
-//JTAG_Set_Chain(device_index, controlBit, outputBit, inputBit, 1);
-
-    
 
     uint8_t bsr_tap       = devices[device_index].bsr_tap_index;
     uint8_t bypass_before = bsr_tap;
@@ -851,8 +722,6 @@ void JTAG_Check_Short(uint8_t device_index,
     set_bit_in_byte_array(bsr_data, outputBit, 0);
     BUILD_CHAIN();
     JTAG_Scan_DR_Array(chain_out, NULL, total_bits);
-
-    
 
     memset(chain_in, 0, sizeof(chain_in));
     JTAG_Scan_DR_Array(chain_out, chain_in, total_bits);
@@ -939,14 +808,14 @@ void USART_Execute(char *input)
                 USART_Print("%s\r\n", demo_steps[demo_step].message);
             }
             commands[i].function();
-            memset(input, 0, sizeof(input));
+            memset(input, 0, sizeof(*input));
             USART_Prompt();
             return;
         }
     }
 
     USART_Print("Invalid command: %s", input);
-    memset(input, 0, sizeof(input));
+    memset(input, 0, sizeof(*input));
     USART_Prompt();
 }
 
@@ -998,11 +867,6 @@ void Error_Handler(void)
   while (1)
   {
   }
-}
-
-void HAL_RCC_GPIOC_CLK_Enable()
-{
-  RCC->AHBENR |= RCC_AHBENR_GPIOCEN; //set IOPCEN bit 
 }
 
 #ifdef USE_FULL_ASSERT
