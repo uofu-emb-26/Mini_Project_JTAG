@@ -46,6 +46,11 @@ int main(void) {
 
 //-------- Helper Functions --------
 
+/** * Sets or clears a specific bit in a byte array.
+ * @param array The byte array to modify.
+ * @param bit_index The index of the bit to set or clear (0-based).
+ * @param value The value to set the bit to (0 or 1).
+ */
 void set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value) {
     uint32_t byte_index = bit_index / 8;
     uint32_t bit_position = bit_index % 8;
@@ -57,18 +62,31 @@ void set_bit_in_byte_array(uint8_t *array, uint32_t bit_index, uint8_t value) {
     }
 }
 
- uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index) {
+/** * Retrieves the value of a specific bit in a byte array.
+ * @param array The byte array containing the bit.
+ * @param bit_index The index of the bit to retrieve.
+ * @return The value of the specified bit (0 or 1).
+ */
+uint8_t get_bit_in_byte_array(const uint8_t *array, uint32_t bit_index) {
     uint32_t byte_index = bit_index / 8;
     uint32_t bit_position = bit_index % 8;
 
     return (array[byte_index] >> bit_position) & 1U;
 }
 
+/** * Toggles a bit in a byte array.
+ * @param array The byte array containing the bit to toggle.
+ * @param bit_index The index of the bit to toggle (0-based).
+ */
 void toggle_bit_in_byte_array(uint8_t *array, uint32_t bit_index) {
     uint8_t flippedBit = !get_bit_in_byte_array(array, bit_index);
     set_bit_in_byte_array(array, bit_index, flippedBit);
 }
 
+/** * Decodes the device type based on its IDCODE, Can be expanded for more device types.
+ * @param idcode The IDCODE to decode.
+ * @return A string describing the device type.
+ */
 const char* decode_device(uint32_t idcode) {
     switch(idcode) {
         case 0x16410041: return "STM32F103 confirmed";
@@ -92,6 +110,14 @@ void JTAG_Delay(void){
     }
 }
 
+/** * Initializes the GPIO pins for JTAG communication.
+ * PC0 = TCK (output)
+ * PC3 = TMS (output)
+ * PC4 = nRST (open-drain output, pulled up)
+ * PC5 = TDI (output)
+ * PC6 = TDO (input, pulled up)
+ * PC7 = JTRST (output)
+ */
 void JTAG_GPIO_Init(void) {
     // Enable RCC Clock for GPIOC
     RCC->AHBENR |= RCC_AHBENR_GPIOCEN;
@@ -125,6 +151,11 @@ void JTAG_GPIO_Init(void) {
     GPIOC->BSRR = (1U << (0 + 16)) | (1U << (6 + 16)); // Reset PC0(TCK) and PC6(TDI) Low
 }
 
+/** * Shifts a bit through the JTAG TAP controller.
+ * @param tms_bit The value to set on TMS for this bit (0 or 1).
+ * @param tdi_bit The value to set on TDI for this bit (0 or 1).
+ * @return The value read from TDO after shifting this bit.
+ */
 uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit) {
     uint8_t tdo_bit;
 
@@ -151,8 +182,8 @@ uint8_t JTAG_Shift_Bit(uint8_t tms_bit, uint8_t tdi_bit) {
     return tdo_bit;
 }
 
-// JTAG TAP controller functions
-// Forces the target TAP controller into Test-Logic-Reset
+/** * Resets the JTAG TAP controller.
+ */
 void JTAG_Reset_TAP(void) {
     // 5 consecutive TMS=1 clocks guarantees a reset from any unknown state
     for (int i = 0; i < 5; i++) {
@@ -171,10 +202,15 @@ void JTAG_Reset_TAP(void) {
 
 //-------- Terminal command implementations -------------------------------------------------
 
+/** 
+* Terminal command to read IDCODEs from the chain and parse physical devices
+ */
 void cmd_idcode(void) {
     JTAG_Init_Chain();
 }
 
+/** * Sets the board to a specific configuration
+ */
 void set_board_0(void) {
         JTAG_Init_Chain();
      if (num_physical_devices == 0) {
@@ -185,6 +221,8 @@ void set_board_0(void) {
     JTAG_Set_Chain(0, PB0_CONTROL, PB0_OUTPUT, PB0_INPUT, 1);
 }
 
+/** * Sets the board to a specific configuration
+ */
 void set_board_1(void) {
         JTAG_Init_Chain();
      if (num_physical_devices == 0) {
@@ -195,6 +233,8 @@ void set_board_1(void) {
     JTAG_Set_Chain(1, PB0_CONTROL, PB0_OUTPUT, PB0_INPUT, 1);
 }
 
+/** * Checks if PB0 and PB1 are shorted together by trying to drive one high and the other low,
+ */
 void is_shorted(void)
 {
     JTAG_Init_Chain();
@@ -203,6 +243,10 @@ void is_shorted(void)
 
 // -------------------SINGLE DEVICE BASIC FUNCTIONS------------------
 
+/**
+ * Reads the IDCODE from a single STM32F1 device.
+ * @return The IDCODE of the device.
+ */
 uint32_t JTAG_Read_STM32F1_IDCODE(void) {
     JTAG_Reset_TAP();
 
@@ -234,7 +278,12 @@ uint32_t JTAG_Read_STM32F1_IDCODE(void) {
     return idcode;
 }
 
-// Scans an instruction into the Target's Instruction Register (IR)
+
+/**
+ * Scans an instruction into the Target's Instruction Register (IR).
+ * @param instruction The instruction to scan into the IR.
+ * @param num_bits The number of bits in the instruction.
+ */
 void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits) {
     // 1. Navigate from Idle to Shift-IR
     JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
@@ -261,7 +310,12 @@ void JTAG_Scan_IR(uint32_t instruction, uint8_t num_bits) {
     current_tap_state = TAP_RUN_TEST_IDLE;
 }
 
-// Scans data into and out of the Target's Data Register (DR)
+/**
+ * Scans data into and out of the Target's Data Register (DR).
+ * @param data_out The data to shift out.
+ * @param num_bits The number of bits to shift.
+ * @return The data read back from the DR.
+ */
 uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits) {
   uint32_t data_in = 0;
   JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
@@ -281,7 +335,12 @@ uint32_t JTAG_Scan_DR(uint32_t data_out, uint8_t num_bits) {
     return data_in;
 }
 
-// Scan DR for array
+/**
+ * Scans an array of bits into the JTAG Data Register (DR).
+ * @param data_out Pointer to the array of bits to shift out.
+ * @param data_in Pointer to the array where the bits read back will be stored.
+ * @param num_bits The number of bits to shift.
+ */
 void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits) {
     JTAG_Shift_Bit(1, 0); // Idle -> Select-DR-Scan
     JTAG_Shift_Bit(0, 0); // Select-DR-Scan -> Capture-DR
@@ -307,6 +366,10 @@ void JTAG_Scan_DR_Array(uint8_t *data_out, uint8_t *data_in, uint16_t num_bits) 
     JTAG_Shift_Bit(1, 0); // Exit1-DR -> Update-DR
     JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
 }
+
+/**
+ * Blinks the F103 LED using JTAG.
+ */
 
 void JTAG_Blink_F103_LED(void) {
     const uint8_t controlBit = 160;   // PB0 control
@@ -363,7 +426,12 @@ void JTAG_Blink_F103_LED(void) {
 
 // -----------------MULTIPLE DEVICE CHAIN----------------
 
-// JTAG Scan IR for specific device in chain, BYPASS for others
+/**
+ * Reads IDCODEs from all devices in the chain and stores them in the provided array.
+ * Assumes the chain has already been reset and is in a known state.
+ * @param idcodes Pointer to an array where the IDCODEs will be stored. Must be at least num_devices in length.
+ * @param num_devices The number of devices in the chain to read.
+ */
 
 void JTAG_Read_Chain_IDCODEs(uint32_t *idcodes, uint8_t num_devices) {
     JTAG_Reset_TAP();
@@ -412,8 +480,10 @@ void JTAG_Read_Chain_IDCODEs(uint32_t *idcodes, uint8_t num_devices) {
     JTAG_Shift_Bit(0, 0); // Update-DR -> Idle
 }
 
-// Returns number of devices found and populates global chain_idcodes array, 
-// Also checks how long the chain is.
+/**
+ * Detects the number of devices in the JTAG chain by shifting out IDCODEs until we see an invalid one.
+ * Stores all detected IDCODEs in the global chain_idcodes array and returns the count.
+ */
 uint8_t JTAG_Detect_Chain_Length(void) {
     JTAG_Reset_TAP();
 
@@ -452,6 +522,9 @@ uint8_t JTAG_Detect_Chain_Length(void) {
     return num_devices;
 }
 
+/**
+ * Initializes the JTAG chain by detecting the number of devices and parsing them into physical devices.
+ */
 void JTAG_Init_Chain(void) {
     nRST_LOW();
 
@@ -491,6 +564,13 @@ void JTAG_Init_Chain(void) {
 
 }
 
+/**
+ * Sets a pin in a specific device in the chain to high or low.
+ * @param device_index Index of the device in the JTAG chain.
+ * @param controlBit Control bit for the device.
+ * @param outputBit Output bit for the device.
+ * @param inputBit Input bit for the device.
+ */
 void JTAG_Blink_F103_LED_Chain(uint8_t device_index, 
                                 uint8_t controlBit,
                                 uint8_t outputBit,
@@ -574,6 +654,11 @@ void JTAG_Blink_F103_LED_Chain(uint8_t device_index,
     }
 }
 
+/**
+ * Scans an instruction into the IR of a specific device in the chain, while sending BYPASS for all other devices.
+ * @param target_tap Index of the TAP to target with the instruction (0-based).
+ * @param instruction The instruction to scan into the target TAP's IR.
+ */
 void JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction) {
     // IR length per TAP based on detected IDCODEs
     // DAP = 4 bits, BSR = 5 bits
@@ -602,6 +687,14 @@ void JTAG_Scan_IR_Chain_VarLen(uint8_t target_tap, uint32_t instruction) {
     JTAG_Shift_Bit(0, 0); // Update-IR -> Idle
 }
 
+/**
+ * Sets a pin in a specific device in the chain to high or low.
+ * @param device_index Index of the device in the JTAG chain.
+ * @param controlBit Control bit for the device.
+ * @param outputBit Output bit for the device.
+ * @param inputBit Input bit for the device.
+ * @param bitValue Value to set on the output bit (1 for HIGH, 0 for LOW).
+ */
 void JTAG_Set_Chain(uint8_t device_index, 
                     uint8_t controlBit,
                     uint8_t outputBit,
@@ -673,6 +766,13 @@ void JTAG_Set_Chain(uint8_t device_index,
     USART_Print("Value of input bit %u is now %u", inputBit, new_pin_value);
 }
 
+/**
+ * Checks for shorts between a test point..
+ * @param device_index Index of the device in the JTAG chain.
+ * @param controlBit Control bit for the device.
+ * @param outputBit Output bit for the device.
+ * @param inputBit Input bit for the device.
+ */
 void JTAG_Check_Short(uint8_t device_index,
                       uint8_t controlBit,
                       uint8_t outputBit,
@@ -782,6 +882,7 @@ void demo_header(void) {
  */
 void cmd_demo() {
     DEMO_MODE = 1;
+    demo_step = 0;
     demo_header();
     USART_Print(demo_steps[demo_step].message);
 }
