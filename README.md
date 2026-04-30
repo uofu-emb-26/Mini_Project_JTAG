@@ -1,6 +1,9 @@
 # STM32f072B-DISCO JTAG Support
 Created by Garrett Baxter, Zi Wang, Annette Markee, and Austin Fashimpaur.
 
+# DEMO VIDEO
+https://drive.google.com/file/d/1FF7RFXrECVISnTsgcVmyAzCIvZspJzAE/view?usp=sharing
+
 ## Overview
 This mini-project implements JTAG support for the STM32F072B-DISCO. JTAG is an industry standard debug protocol, with features including:
 
